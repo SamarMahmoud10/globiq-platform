@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from ..config import reflection_problems
 from ..llm import LLMError, Usage, build_llm
-from ..privacy import OutboundViolation, canonical_json
+from ..privacy import CHANNEL_LLM, OutboundViolation, canonical_json, validate_outbound
 from . import claims as K
 from .gate import build_gate
 from .prompts import PromptRenderer, inventory, public_text
@@ -31,7 +31,7 @@ from .vocab import validate_payload
 
 REFLECTED, ESCALATED, FALLBACK = "REFLECTED", "REFLECTED_ESCALATED", "FALLBACK_UNREVIEWED"
 TOOL_ISSUES = ("NEEDS_RECALCULATION", "EVIDENCE_UNVERIFIED", "UNRESOLVED_NOT_STATED", "INCONSISTENT_STATUS")
-SYNTHETIC = {"MISSING_MANDATORY_FACT": "MISSING_MANDATORY_FACT", "MISSING_FINDING": "MISSING_FINDING", "SECTION_MISMATCH": "ORGANIZATION", "DUPLICATE_FACT": "ORGANIZATION",
+SYNTHETIC = {"OVER_BUDGET": "ORGANIZATION", "OUTPUT_POLICY": "UNSUPPORTED_CLAIM", "MISSING_MANDATORY_FACT": "MISSING_MANDATORY_FACT", "MISSING_FINDING": "MISSING_FINDING", "SECTION_MISMATCH": "ORGANIZATION", "DUPLICATE_FACT": "ORGANIZATION",
              "DUPLICATE_FINDING": "ORGANIZATION", "DUPLICATE_NOTE": "ORGANIZATION"}
 
 
@@ -152,10 +152,21 @@ class Reflection:
                 self.state.escalated = True
         return results
 
+    def _local(self, draft):
+        """Local validation plus a trial assembly: a draft that validates but cannot be rendered (over the length budget, refused by the notification policy) is not valid."""
+        chk = K.validate_draft(draft, self.ctx, self.state)
+        if chk.ok:
+            try:
+                K.assemble(draft, self.ctx, self.state, REFLECTED, self.rounds)
+            except ValueError as e:
+                chk.ok, chk.errors = False, ["OVER_BUDGET" if "OVER_BUDGET" in str(e) else "OUTPUT_POLICY"]
+        return chk
+
     def _echo(self, draft):
         """The draft to show the model again: its own, when it can be described in the closed vocabulary (so it can fix it); otherwise the canonical one."""
         try:
             validate_payload({"draft": draft})
+            validate_outbound({"draft": draft}, CHANNEL_LLM)         # a draft whose own text carries a contact, link, path or key never goes back to the model
             return draft
         except OutboundViolation:
             return self.ctx.baseline_draft()
@@ -167,7 +178,7 @@ class Reflection:
         draft, rounds, seen = resp.parsed, 0, set()
         seen.add(_digest(draft))
         while True:
-            local = K.validate_draft(draft, self.ctx, self.state)
+            local = self._local(draft)
             if local.ok:
                 crit = check_critique(self._call("critique", self.renderer.critique(draft, rounds + 1)).parsed, self.ctx)
                 if crit is None:
@@ -209,7 +220,7 @@ class Reflection:
                 raise _Stop("NOT_CONFIGURED:" + ",".join(c for c, _ in problems))
             draft, rounds, reason = self._loop()
             status = ESCALATED if (self.state.escalated or self.state.human_review) else REFLECTED
-            use = draft if K.validate_draft(draft, self.ctx, self.state).ok else self.ctx.baseline_draft()
+            use = draft if self._local(draft).ok else self.ctx.baseline_draft()
             text, _chk = K.assemble(use, self.ctx, self.state, status, rounds)
         except _Stop as s:
             status, reason = FALLBACK, s.reason

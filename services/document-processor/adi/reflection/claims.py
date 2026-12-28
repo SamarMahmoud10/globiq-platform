@@ -229,9 +229,12 @@ def assemble(draft, ctx, state=None, status="REFLECTED", rounds=0):
         codes.append("LOCAL_RECHECK_DISAGREED")
     lines = [note_line(c, lang) for c in codes] + list(chk.texts)
     try:
-        text, _hidden = ctx.bundle.layout.compose(chk.segment_ids, chk.finding_source_ids, extra_tail=[status_label(status, lang, rounds)], note_lines=lines)
+        text, hidden = ctx.bundle.layout.compose(chk.segment_ids, chk.finding_source_ids, extra_tail=[status_label(status, lang, rounds)], note_lines=lines)
+        baseline_hidden = ctx.bundle.layout.compose()[1]
     except Exception as exc:                                     # ReportError: the mandatory part no longer fits
         raise ValueError("draft rejected: OVER_BUDGET (%s)" % type(exc).__name__)
+    if hidden > baseline_hidden:                                 # added sentences must not squeeze a mandatory finding line out of the message
+        raise ValueError("draft rejected: OVER_BUDGET (a finding line would be dropped)")
     if PLACEHOLDER_RE.search(text):
         raise ValueError("draft rejected: UNRESOLVED_PLACEHOLDER")
     found = violations(text, CHANNEL_NOTIFICATION)

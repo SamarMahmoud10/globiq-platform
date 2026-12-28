@@ -96,7 +96,7 @@ class SuccessPathTests(NoNetworkTestCase):
 
 class ToolPathTests(NoNetworkTestCase):
     def test_the_critique_can_request_a_local_recalculation_and_the_report_stays_the_same(self):
-        ctx = excel_ctx(manual=ManualFigure("XR-AMT-PO", Decimal("53")))
+        ctx = excel_ctx("summary", manual=ManualFigure("XR-AMT-PO", Decimal("53")))
         base = ctx.baseline_draft()
         revised = copy.deepcopy(base)
         revised["sections"][2]["claims"] = [{"claim_type": "NOTE", "ref": "RECALCULATED_LOCALLY"}, {"claim_type": "NOTE", "ref": "UNRESOLVED_ITEMS_REMAIN"}]
