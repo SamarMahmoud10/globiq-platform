@@ -51,6 +51,7 @@ class ChannelPolicy:
     allow_cell_refs: bool
     allow_free_text_identifiers: bool      # item codes / finding ids in running text
     structured_keys: frozenset             # dict payloads: the ONLY keys allowed to cross (empty = dict payloads refused)
+    allow_placeholders: bool = False       # model channel only: a draft sentence may contain {{name}}; the final notification text may never contain one
 
 
 # Conservative WhatsApp budget: Twilio accepts 1600 characters, but a 1024 limit is quoted for non-template WhatsApp bodies, so the formatter and this gate use 1000.
@@ -67,7 +68,7 @@ LLM_PAYLOAD_KEYS = frozenset({
 
 CHANNELS = {
     CHANNEL_NOTIFICATION: ChannelPolicy(CHANNEL_NOTIFICATION, 1000, False, False, True, frozenset()),
-    CHANNEL_LLM: ChannelPolicy(CHANNEL_LLM, 6000, False, False, False, LLM_PAYLOAD_KEYS),
+    CHANNEL_LLM: ChannelPolicy(CHANNEL_LLM, 6000, False, False, False, LLM_PAYLOAD_KEYS, True),
 }
 
 
@@ -247,7 +248,7 @@ def violations(payload, channel):
             codes.append("LONG_DIGIT_RUN")
         if CONTROL_RE.search(t):
             codes.append("CONTROL_CHARACTER")
-        if PLACEHOLDER_RE.search(t):
+        if PLACEHOLDER_RE.search(t) and not pol.allow_placeholders:
             codes.append("UNRESOLVED_PLACEHOLDER")
         if not pol.allow_cell_refs and CELL_REF_RE.search(t):
             codes.append("SOURCE_CELL_REFERENCE")

@@ -77,7 +77,7 @@ class LLMConfig:
     max_retries: int = 2
     temperature: float = 0.0             # deterministic as far as the provider allows; the report never depends on it for any number
     max_output_tokens: int = 1024
-    max_calls_per_workflow: int = 8      # hard cap on provider requests for one reflection run (retries count as requests)
+    max_calls_per_workflow: int = 12     # hard cap on provider requests for one reflection run (retries count as requests)
     input_cost_per_mtok: float = 0.0     # optional price per million tokens, only used to ESTIMATE cost; 0 = cost not estimated (nothing is hardcoded)
     output_cost_per_mtok: float = 0.0
 
@@ -128,7 +128,7 @@ class AdiConfig:
 
 MODE_NAMES = {"A": "deterministic processing only", "B": "deterministic processing with notification, no LLM",
               "C": "LLM-assisted reflection, no notification", "D": "LLM-assisted reflection with optional authorised notification"}
-MIN_CALLS_FOR_ONE_ROUND = 3              # initial draft + one critique + one revision
+MIN_CALLS_FOR_ONE_ROUND = 4              # initial draft, one critique, one revision and the closing critique of the revised draft
 
 
 @dataclass(frozen=True)
@@ -206,14 +206,14 @@ def load_config(env=None):
     llm = LLMConfig(enabled=_bool(env, "LLM_ENABLED", False), provider=provider, api_key=Secret(env.get("LLM_API_KEY", "").strip()),
                     model=(env.get("LLM_MODEL") or "").strip(), timeout_seconds=_num(env, "LLM_TIMEOUT_SECONDS", 30.0, 1, 300, float),
                     max_retries=_num(env, "LLM_MAX_RETRIES", 2, 0, 5, int), temperature=_num(env, "LLM_TEMPERATURE", 0.0, 0.0, 2.0, float),
-                    max_output_tokens=_num(env, "LLM_MAX_OUTPUT_TOKENS", 1024, 64, 8192, int), max_calls_per_workflow=_num(env, "LLM_MAX_CALLS_PER_WORKFLOW", 8, 1, 50, int),
+                    max_output_tokens=_num(env, "LLM_MAX_OUTPUT_TOKENS", 1024, 64, 8192, int), max_calls_per_workflow=_num(env, "LLM_MAX_CALLS_PER_WORKFLOW", 12, 1, 50, int),
                     input_cost_per_mtok=_num(env, "LLM_INPUT_COST_PER_MTOK", 0.0, 0.0, 1000.0, float),
                     output_cost_per_mtok=_num(env, "LLM_OUTPUT_COST_PER_MTOK", 0.0, 0.0, 1000.0, float))
     reflection = ReflectionConfig(enabled=_bool(env, "REFLECTION_ENABLED", False), max_iterations=_num(env, "MAX_REFLECTION_ITERATIONS", 2, 1, 5, int))
     if reflection.enabled and not llm.enabled:
         raise ConfigError("REFLECTION_ENABLED=true needs LLM_ENABLED=true (reflection is a model-assisted step); set both or neither")
     if reflection.enabled and llm.max_calls_per_workflow < MIN_CALLS_FOR_ONE_ROUND:
-        raise ConfigError("LLM_MAX_CALLS_PER_WORKFLOW must be at least %d when reflection is enabled (initial draft, critique and revision)" % MIN_CALLS_FOR_ONE_ROUND)
+        raise ConfigError("LLM_MAX_CALLS_PER_WORKFLOW must be at least %d when reflection is enabled (draft, critique, revision and closing critique)" % MIN_CALLS_FOR_ONE_ROUND)
     nprov = (env.get("NOTIFICATION_PROVIDER") or "dry_run").strip().lower()
     if nprov not in NOTIFICATION_PROVIDERS:
         raise ConfigError("NOTIFICATION_PROVIDER must be one of: %s" % ", ".join(NOTIFICATION_PROVIDERS))

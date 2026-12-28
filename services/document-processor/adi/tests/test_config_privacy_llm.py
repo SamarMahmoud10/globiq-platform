@@ -227,7 +227,7 @@ class Adi03ConfigTests(NoNetworkTestCase):
     def test_new_settings_default_to_the_safe_values(self):
         cfg = C.load_config({})
         self.assertFalse(cfg.reflection.enabled)
-        self.assertEqual((cfg.reflection.max_iterations, cfg.llm.max_calls_per_workflow, cfg.llm.max_output_tokens, cfg.llm.temperature), (2, 8, 1024, 0.0))
+        self.assertEqual((cfg.reflection.max_iterations, cfg.llm.max_calls_per_workflow, cfg.llm.max_output_tokens, cfg.llm.temperature), (2, 12, 1024, 0.0))
         self.assertEqual(C.execution_mode(cfg).letter, "A")
 
     def test_all_required_settings_are_read(self):
@@ -242,7 +242,7 @@ class Adi03ConfigTests(NoNetworkTestCase):
             self.assertEqual(C.execution_mode(C.load_config(env)).letter, letter, env)
 
     def test_incompatible_combinations_are_refused_without_echoing_values(self):
-        for env in ({"REFLECTION_ENABLED": "true"}, {"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true", "LLM_MAX_CALLS_PER_WORKFLOW": "2"},
+        for env in ({"REFLECTION_ENABLED": "true"}, {"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true", "LLM_MAX_CALLS_PER_WORKFLOW": "3"},
                     {"MAX_REFLECTION_ITERATIONS": "0"}, {"MAX_REFLECTION_ITERATIONS": "9"}, {"LLM_TEMPERATURE": "5"}, {"LLM_MAX_OUTPUT_TOKENS": "1"}):
             with self.assertRaises(C.ConfigError):
                 C.load_config(env)
