@@ -169,10 +169,10 @@ class Layout:
     more: object = None
     max_chars: int = 1000
 
-    def compose(self, segment_ids=None, finding_ids=None, extra_tail=()):
+    def compose(self, segment_ids=None, finding_ids=None, extra_tail=(), note_lines=()):
         by_id = {s.id: s for s in self.segments}
         order = list(by_id) if segment_ids is None else list(segment_ids)
-        head = list(self.frame) + [line for sid in order for line in by_id[sid].lines]
+        head = list(self.frame) + [line for sid in order for line in by_id[sid].lines] + list(note_lines)
         pool = {f.source_id: f for f in self.findings}
         chosen = [pool[i] for i in (pool if finding_ids is None else finding_ids)]
         optional = [""] + [f.line for f in chosen] if chosen else []

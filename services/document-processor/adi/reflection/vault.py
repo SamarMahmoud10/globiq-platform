@@ -14,8 +14,8 @@ from decimal import Decimal, InvalidOperation
 
 from ..privacy import OutboundViolation, canonical_json
 
-NUMBER_RE = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
-WORD_RE = re.compile(r"[^\W_]+(?:[-'][^\W_]+)*", re.UNICODE)
+NUMBER_RE = re.compile(r"(?<![\w.])-?\d(?:[\d,]*\d)?(?:\.\d+)?")
+WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
 MIN_LITERAL = 4
 
 
@@ -63,7 +63,7 @@ class ConfidentialVault:
 
     def _add_number(self, value, raw):
         d = _number(value)
-        if d is not None and _material(d, raw) and d not in self.exempt_numbers:
+        if d is not None and d != 0 and _material(d, raw) and d not in self.exempt_numbers:
             self._numbers.add(d)
 
     def __len__(self):
@@ -82,6 +82,8 @@ class ConfidentialVault:
                     break
                 i = low.find(lit, i + 1)
         for m in NUMBER_RE.findall(str(text)):
+            if "." not in m and len(re.sub(r"\D", "", m)) < 4:           # a small whole number is a count, not an amount (see the module note)
+                continue
             d = _number(m)
             if d is not None and d in self._numbers:
                 hits += 1
