@@ -129,14 +129,15 @@ class ApprovalAndSendTests(CliBase):
         key = Ledger(self.state).all()[0]["key"]
         code, out = self.run_cli(["list"])
         self.assertIn(key[:12], out)
-        code, out = self.run_cli(["resolve", "--key", key, "--sent"])             # an accepted send is not ambiguous: nothing to resolve
-        self.assertEqual(code, CLI.EXIT_USAGE)
-        self.assertIn("only an AMBIGUOUS entry", out)
-        code, out = self.run_cli(["resolve", "--key", key])
+        code, out = self.run_cli(["resolve", "--key", key])                       # neither --sent nor --not-sent
         self.assertEqual(code, CLI.EXIT_USAGE)
         code, out = self.run_cli(["status", "--key", key])                        # the mock provider reports 'queued': accepted, not delivered
         self.assertEqual(code, CLI.EXIT_OK)
         self.assertIn("confirmed delivery: no", out)
+        Ledger(self.state).update(key, state="DELIVERED")
+        code, out = self.run_cli(["resolve", "--key", key, "--sent"])             # a delivered send is settled: nothing to resolve
+        self.assertEqual(code, CLI.EXIT_USAGE)
+        self.assertIn("only an ATTEMPTING, AMBIGUOUS or ACCEPTED entry", out)
 
 
 class NoLlmTests(CliBase):

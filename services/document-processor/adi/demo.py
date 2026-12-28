@@ -59,3 +59,12 @@ def excel_demo_result():
 def pdf_demo_report():
     """A report.json produced by the existing Local Document Agent from two bundled SYNTHETIC PDFs (invoice inv_base vs packing slip ps_short9)."""
     return json.loads((FIXTURES / "pdf_report_synthetic.json").read_text(encoding="utf-8"))
+
+
+PDF_FIXTURES = {"mismatch": "pdf_report_synthetic.json", "matched": "pdf_report_matched.json", "refused_document": "pdf_report_refused_document.json",
+                "unsupported_pair": "pdf_report_unsupported_pair.json"}
+
+
+def pdf_fixture(name):
+    """Real Local Document Agent report.json files built from bundled SYNTHETIC PDFs: a mismatch, a clean match, a refused document and an unsupported pair."""
+    return json.loads((FIXTURES / PDF_FIXTURES[name]).read_text(encoding="utf-8"))

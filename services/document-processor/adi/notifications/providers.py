@@ -6,7 +6,7 @@ Twilio notes (verified against Twilio's documentation while building this):
   * a created message returns status queued/accepted - acceptance, not delivery.
 The SDK is imported only when a real send is attempted, with a bounded HTTP timeout and NO automatic SDK retries.
 """
-from ..config import ConfigError
+from ..config import ConfigError, twilio_problems
 from ..secret_values import scrub
 from .base import ACCEPTED, AMBIGUOUS, FAILED, SIMULATED, ProviderResult
 
@@ -71,12 +71,8 @@ class TwilioWhatsAppProvider:
 
     def preflight(self):
         """Why a send cannot start (nothing leaves the machine), or None."""
-        c = self.cfg
-        if not (c.twilio_account_sid and c.twilio_auth_token):
-            return "MISSING_CREDENTIALS", "TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN must both be set"
-        if not c.whatsapp_from or not c.whatsapp_to:
-            return "MISSING_NUMBERS", "TWILIO_WHATSAPP_FROM and TWILIO_WHATSAPP_TO must both be set"
-        return None
+        problems = twilio_problems(self.cfg)
+        return problems[0] if problems else None
 
     def _client_obj(self):
         if self._client is None:

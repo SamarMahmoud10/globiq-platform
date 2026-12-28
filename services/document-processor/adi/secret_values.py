@@ -40,6 +40,9 @@ GOOGLE_KEY_RE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}")
 GENERIC_KEY_RE = re.compile(r"\b(sk|pk|rk)[-_][A-Za-z0-9_\-]{20,}")
 PHONE_RE = re.compile(r"(?<![\w])\+?\d[\d\s().\-]{7,16}\d(?![\w])")
 WA_ADDRESS_RE = re.compile(r"whatsapp:\+?\d{6,16}", re.IGNORECASE)
+JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")
+BEARER_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=\-]{16,}", re.IGNORECASE)
+PEM_RE = re.compile(r"-----BEGIN [A-Z ]{0,30}(?:PRIVATE KEY|CERTIFICATE)-----")
 
 
 def scrub(text, known_secrets=()):
@@ -51,6 +54,9 @@ def scrub(text, known_secrets=()):
             out = out.replace(v, "[secret]")
     out = WA_ADDRESS_RE.sub("whatsapp:[number]", out)
     out = TWILIO_SID_RE.sub(lambda m: m.group(1) + "[id]", out)
+    out = PEM_RE.sub("[key-block]", out)
+    out = JWT_RE.sub("[token]", out)
+    out = BEARER_RE.sub("Bearer [token]", out)
     out = GOOGLE_KEY_RE.sub("[api-key]", out)
     out = GENERIC_KEY_RE.sub("[api-key]", out)
     out = LONG_HEX_RE.sub("[hex]", out)

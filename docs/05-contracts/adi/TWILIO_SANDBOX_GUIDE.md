@@ -47,7 +47,7 @@ Set-Location "<repository>\services\document-processor"
 $py = "D:\anaconda\python.exe"
 $env_file = "$env:USERPROFILE\adi.env"
 
-& $py -m adi --env-file $env_file config                      # secrets show as set/unset; mode says "no live send"
+& $py -m adi --env-file $env_file config                      # secrets show as set/unset; then each blocker by code, or "LIVE SEND CONFIGURED"
 & $py -m adi --env-file $env_file preview excel --demo        # verification, the exact text, its digest
 ```
 
@@ -92,9 +92,17 @@ For the Arabic or the PDF report, or the detailed level, preview first (the dige
 | `63016` hint "outside the 24-hour window" | no inbound message in the last 24 hours | send "hi" to the sandbox number, then rerun (the failed attempt does not block a new one) |
 | `20003` authentication failed | wrong SID or token | check both in the console; do not paste them anywhere |
 | `MISSING_CREDENTIALS` / `SDK_MISSING` | nothing was sent | set the values / `pip install twilio` |
-| `outcome AMBIGUOUS` | timeout or no definite answer: **the message may have been sent** | open Console, Monitor, Logs, Messaging. If it is there: `resolve --key <key> --sent`; if not: `resolve --key <key> --not-sent`. Never just run the send again |
+| `INVALID_ACCOUNT_SID` / `SAME_NUMBER` / `MISSING_NUMBERS` | found by `config` before any request: the SID is not `AC` + 32 hex characters (an API key SID or a message SID was pasted), or sender and recipient are the same, or a number is missing | correct the value in your env file; nothing was sent |
+| `outcome AMBIGUOUS` | timeout, Ctrl+C or no definite answer: **the message may have been sent** | open Console, Monitor, Logs, Messaging. If it is there: `resolve --key <key> --sent`; if not: `resolve --key <key> --not-sent`. Never just run the send again |
+| entry stuck in `ATTEMPTING` (`list`) | the process died after the request was claimed and before an answer was recorded: treated like AMBIGUOUS | same check in the console, then `resolve` |
+| `ACCEPTED` but nothing arrives on the phone | Twilio took it; WhatsApp did not deliver (often the 24-hour rule, error 63016, reported a moment later) | `status --key <key>`: a `failed` or `undelivered` answer re-opens the key by itself. If the status stays `queued` or `sent` and the console shows nothing, `resolve --key <key> --not-sent` |
+| `LEDGER_UNAVAILABLE` | the local ledger folder cannot be written, so nothing was sent (there would be no duplicate protection) | fix `GLOBIQ_ADI_STATE_DIR` or the folder's permissions |
 | `DUPLICATE_BLOCKED` | the same text was already accepted or is unresolved | `list`, `status`; edit the content if a new message is really intended |
 
-## 5. Real data
+## 5. A paid Twilio account later
+
+Nothing in the code depends on the trial: the same four values, the same commands and the same approval apply. What a paid account changes is Twilio's side, not this repository: trial restrictions are lifted, but the WhatsApp rules above do not go away. A sender other than the sandbox needs Twilio's and Meta's own onboarding and, for messages sent outside the 24-hour window, approved templates. **Templates are not implemented here**, so outside the window a send fails with 63016 exactly as in the sandbox. Check Twilio's current documentation before relying on any of this; upgrading, buying credit and registering a sender are manual decisions that nothing in this repository performs.
+
+## 6. Real data
 
 Reports built from real workbooks are sent only with `--data-class authorized_real`, after you decide that this disclosure to Twilio and WhatsApp is allowed for that data. The default `summary` detail level names no item, file or company. See [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md).

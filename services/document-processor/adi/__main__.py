@@ -18,9 +18,11 @@ import sys
 from . import config as C
 from .delivery import build_report, deliver, load_json, make_service, service_for_entry, to_message
 from .notifications import approve
-from .notifications.service import (ACCEPTED, AMBIGUOUS, DELIVERED, DUPLICATE_BLOCKED, REFUSED_APPROVAL, REFUSED_OUTBOUND, REFUSED_RECIPIENT, SIMULATED, SKIPPED_DISABLED)
+from .notifications.service import (ACCEPTED, AMBIGUOUS, DELIVERED, DUPLICATE_BLOCKED, LEDGER_UNAVAILABLE, REFUSED_APPROVAL, REFUSED_OUTBOUND, REFUSED_RECIPIENT, SIMULATED,
+                                    SKIPPED_DISABLED)
 from .privacy import violations
 from .reports import ReportOptions, ReportRefused
+from .reports.common import ReportError
 
 EXIT_OK, EXIT_REFUSED, EXIT_NOT_APPROVED, EXIT_PROVIDER, EXIT_USAGE = 0, 2, 3, 4, 64
 
@@ -80,9 +82,13 @@ def _print_bundle(b):
 def cmd_config(args):
     cfg = C.load_config(_env(args))
     print(json.dumps(cfg.redacted(), indent=2))
-    n = cfg.notifications
-    live = n.enabled and not n.dry_run and n.provider == "twilio_whatsapp"
-    print("mode          %s" % ("LIVE SEND POSSIBLE (after approval and --send)" if live else "no live send: " + ("notifications disabled" if not n.enabled else "dry run / not twilio_whatsapp")))
+    blockers = C.live_send_blockers(cfg)
+    if blockers:
+        print("mode          no live send is possible with this configuration")
+        for code, why in blockers:
+            print("   blocked by %-22s %s" % (code, why))
+    else:
+        print("mode          LIVE SEND CONFIGURED (still needs an approved digest and --send; nothing has been sent)")
     return EXIT_OK
 
 
@@ -93,7 +99,7 @@ def cmd_preview(args):
 
 
 _OUTCOME_EXIT = {SIMULATED: EXIT_OK, ACCEPTED: EXIT_OK, DELIVERED: EXIT_OK, SKIPPED_DISABLED: EXIT_REFUSED, REFUSED_RECIPIENT: EXIT_REFUSED, REFUSED_OUTBOUND: EXIT_REFUSED,
-                 REFUSED_APPROVAL: EXIT_NOT_APPROVED, DUPLICATE_BLOCKED: EXIT_REFUSED, AMBIGUOUS: EXIT_PROVIDER}
+                 REFUSED_APPROVAL: EXIT_NOT_APPROVED, DUPLICATE_BLOCKED: EXIT_REFUSED, LEDGER_UNAVAILABLE: EXIT_REFUSED, AMBIGUOUS: EXIT_PROVIDER}
 
 
 def cmd_send(args):
@@ -230,8 +236,11 @@ def main(argv=None):
             if not c.ok:
                 print("   FAIL %s %s" % (c.id, c.detail))
         return EXIT_REFUSED
-    except C.ConfigError as err:
+    except (C.ConfigError, ReportError) as err:
         print("CONFIG: %s" % err)
+        return EXIT_USAGE
+    except OSError as err:                                     # a named file or folder that cannot be read or written: say which one, never print a traceback
+        print("FILE: %s (%s)" % (os.path.basename(str(err.filename or "")) or "a file", err.strerror or type(err).__name__))
         return EXIT_USAGE
 
 

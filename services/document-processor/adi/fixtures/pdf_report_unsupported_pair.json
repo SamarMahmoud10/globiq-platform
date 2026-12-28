@@ -1,0 +1,489 @@
+{
+  "report_schema": "local-agent-report/1",
+  "content_digest": "9008b59b60c0d84d4c3f354134f6bc82e6bab786fa83014df056e3fb4c7544ee",
+  "authority": {
+    "class": "LOCAL_TEST_RUN_NON_AUTHORITATIVE",
+    "backend_record": false,
+    "synthetic_internal_only": true,
+    "relationship_independently_verified": false,
+    "human_review_completed": false,
+    "granted_authority": "NONE"
+  },
+  "deterministic": {
+    "documents": {
+      "first": {
+        "sha256": "e57002c0bb31ba1d271433fd66c923319a3a980a552de577687fefabe5d5ba52",
+        "size_bytes": 14704,
+        "document_id": "doc_e57002c0bb31",
+        "output_id": "out_d479e038fa37c9fd",
+        "processing_outcome": "processed",
+        "document_type": "purchase_order",
+        "type_status": "detected",
+        "classifier_score": 0.5105,
+        "classifier_threshold": 0.26,
+        "stages": [
+          {
+            "stage": "intake",
+            "native_status": "accepted"
+          },
+          {
+            "stage": "reading",
+            "native_status": "completed"
+          },
+          {
+            "stage": "understanding",
+            "native_status": "understood"
+          },
+          {
+            "stage": "extraction",
+            "native_status": "extracted"
+          },
+          {
+            "stage": "interpretation",
+            "native_status": "interpreted"
+          },
+          {
+            "stage": "evidence",
+            "native_status": "evidenced"
+          },
+          {
+            "stage": "output",
+            "native_status": "processed"
+          }
+        ],
+        "failed_stage": null,
+        "issue_codes": [
+          "APPLICATION_VERSION_NOT_SUPPLIED",
+          "UNMAPPED_LABEL"
+        ]
+      },
+      "second": {
+        "sha256": "a1082f697f19773dad9253c66536a21f47991005da7114dba7f69de6c392a78e",
+        "size_bytes": 14657,
+        "document_id": "doc_a1082f697f19",
+        "output_id": "out_8cb887d62cae4546",
+        "processing_outcome": "processed",
+        "document_type": "invoice",
+        "type_status": "detected",
+        "classifier_score": 0.2917,
+        "classifier_threshold": 0.26,
+        "stages": [
+          {
+            "stage": "intake",
+            "native_status": "accepted"
+          },
+          {
+            "stage": "reading",
+            "native_status": "completed"
+          },
+          {
+            "stage": "understanding",
+            "native_status": "understood"
+          },
+          {
+            "stage": "extraction",
+            "native_status": "extracted"
+          },
+          {
+            "stage": "interpretation",
+            "native_status": "interpreted"
+          },
+          {
+            "stage": "evidence",
+            "native_status": "evidenced"
+          },
+          {
+            "stage": "output",
+            "native_status": "processed"
+          }
+        ],
+        "failed_stage": null,
+        "issue_codes": [
+          "APPLICATION_VERSION_NOT_SUPPLIED"
+        ]
+      }
+    },
+    "relationship_declared": "declared_synthetic",
+    "comparison": {
+      "comparison_id": "cmp_9c0c479b5ce7c472",
+      "eligibility": {
+        "reasons": [
+          {
+            "code": "PAIR_NOT_CONFIGURED",
+            "detail": "purchase_order <-> invoice is not a configured comparison pair (configured: invoice<->packing_slip, invoice<->shipping_order, packing_slip<->shipping_order, credit_note<->invoice, goods_received_note<->purchase_order). No pair is added silently."
+          }
+        ],
+        "status": "refused"
+      },
+      "engine": {
+        "engine_version": "0.1",
+        "options": {
+          "experimental": false,
+          "requested_pair_id": null,
+          "strict_units": false
+        },
+        "pairs_config_version": "0.4.1",
+        "pairs_file": "config/comparison_pairs.json",
+        "rules_file": "config/comparison_rules.json",
+        "rules_version": "cmp-rules-0.1.0"
+      },
+      "findings": [],
+      "inputs": {
+        "first": {
+          "document_id": "doc_e57002c0bb31",
+          "document_type": "purchase_order",
+          "file_name": "source.pdf",
+          "output_id": "out_d479e038fa37c9fd",
+          "processing_outcome": "processed",
+          "source_digest": "e57002c0bb31ba1d271433fd66c923319a3a980a552de577687fefabe5d5ba52",
+          "usable": true
+        },
+        "second": {
+          "document_id": "doc_a1082f697f19",
+          "document_type": "invoice",
+          "file_name": "source.pdf",
+          "output_id": "out_8cb887d62cae4546",
+          "processing_outcome": "processed",
+          "source_digest": "a1082f697f19773dad9253c66536a21f47991005da7114dba7f69de6c392a78e",
+          "usable": true
+        }
+      },
+      "limitations": [
+        "Evidence is block-level only (Stage 06): a reference points at the text block that holds the value, not at the word.",
+        "Stage 07 `processed` does not mean values or table alignment are accurate; this engine adds conservative checks (row alignment, flagged cells, evidence status) but cannot repair Stage 07.",
+        "The shipping-order issuer is not carried by Stage 07 Output: that party check reports MISSING_VALUE until Stage 07 is extended (proposal only).",
+        "No unit is converted, no tolerance is applied, and several documents are never summed against one (each pair is compared separately).",
+        "A comparison result is not an approval and not a compliance certification; relationship provenance is declared, never verified."
+      ],
+      "overall_assessment": {
+        "blocking_reasons": [
+          "PAIR_NOT_CONFIGURED"
+        ],
+        "human_review_needed": true,
+        "outcome_counts": {
+          "AMBIGUOUS": 0,
+          "MATCH": 0,
+          "MISMATCH": 0,
+          "MISSING_VALUE": 0,
+          "NOT_COMPARABLE": 0,
+          "REQUIRES_REVIEW": 0
+        },
+        "qualifiers": [],
+        "required_checks": [],
+        "result_category": null,
+        "separate_axes_note": "Relationship provenance, field outcomes and document processing quality are three separate statements.",
+        "statement": "Not run: the comparison was refused (see eligibility). No field was compared and no result category exists.",
+        "status": "not_run"
+      },
+      "pair": null,
+      "processing_quality": {
+        "first": {
+          "attention_counts": {
+            "by_evidence_status": {
+              "location_verified": 25,
+              "not_required": 3
+            },
+            "by_extraction_state": {
+              "ambiguous": 1,
+              "extracted": 24,
+              "not_present": 3
+            },
+            "by_interpretation_status": {
+              "ambiguous": 1,
+              "interpreted": 13,
+              "not_present": 3,
+              "passed_through": 11
+            },
+            "candidates": 28
+          },
+          "classification_status": "detected",
+          "classifier_score": 0.5105,
+          "classifier_threshold": 0.26,
+          "compared_values_with_limited_trust": 0,
+          "flags": [],
+          "input_checks": [
+            {
+              "check": "CHK-1",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-2",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-3",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-4",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-5",
+              "result": "pass"
+            }
+          ],
+          "needs_attention_count": 9,
+          "processing_outcome": "processed",
+          "untrusted_table_rows": []
+        },
+        "second": {
+          "attention_counts": {
+            "by_evidence_status": {
+              "location_verified": 26,
+              "not_required": 3
+            },
+            "by_extraction_state": {
+              "ambiguous": 1,
+              "extracted": 24,
+              "not_present": 4
+            },
+            "by_interpretation_status": {
+              "ambiguous": 1,
+              "interpreted": 13,
+              "not_present": 4,
+              "passed_through": 11
+            },
+            "candidates": 29
+          },
+          "classification_status": "detected",
+          "classifier_score": 0.2917,
+          "classifier_threshold": 0.26,
+          "compared_values_with_limited_trust": 0,
+          "flags": [],
+          "input_checks": [
+            {
+              "check": "CHK-1",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-2",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-3",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-4",
+              "result": "pass"
+            },
+            {
+              "check": "CHK-5",
+              "result": "pass"
+            }
+          ],
+          "needs_attention_count": 9,
+          "processing_outcome": "processed",
+          "untrusted_table_rows": []
+        }
+      },
+      "relationship": {
+        "basis": "declared by the fixture manifest local-agent-declaration/1 (case local_e57002c0bb31_a1082f697f19); the manifest says the documents are SYNTHETIC and form one test transaction",
+        "caveats": [
+          "Relationship provenance is separate from field outcomes and from document processing quality.",
+          "A repeated reference number or a similar name is not proof that two documents belong together.",
+          "The assumption makes the comparison runnable. It does not say the contents agree: the extracted values are still compared and real differences are reported."
+        ],
+        "independently_verified": false,
+        "label": "ASSUMED - synthetic test fixture (trusted fixture assumption, NOT verified)",
+        "mode": "synthetic_fixture_assumed",
+        "source": {
+          "case_id": "local_e57002c0bb31_a1082f697f19",
+          "document_digests": [
+            "a1082f697f19773dad9253c66536a21f47991005da7114dba7f69de6c392a78e",
+            "e57002c0bb31ba1d271433fd66c923319a3a980a552de577687fefabe5d5ba52"
+          ],
+          "file": "declaration.json",
+          "fixture_id": "local-agent-declaration/1",
+          "kind": "fixture_manifest",
+          "pair_id": null,
+          "statement": "The tester declares, through the Local Document Agent, that these two SYNTHETIC test documents form one test transaction (a test assumption). It is NOT independently verified and NOT proof that their contents agree; the engine still compares the extracted values.",
+          "synthetic": true
+        }
+      },
+      "schema": {
+        "name": "globiq.document_comparison",
+        "note": "INTERNAL provisional comparison result of the NLP workstream. Not the Backend contract, not an approval, not a compliance certification.",
+        "provisional": true,
+        "version": "cmp-0.1"
+      },
+      "unresolved_issues": [
+        {
+          "code": "PAIR_NOT_CONFIGURED",
+          "detail": "purchase_order <-> invoice is not a configured comparison pair (configured: invoice<->packing_slip, invoice<->shipping_order, packing_slip<->shipping_order, credit_note<->invoice, goods_received_note<->purchase_order). No pair is added silently.",
+          "item_key": null,
+          "rule_id": null,
+          "severity": "blocking"
+        }
+      ]
+    },
+    "advisory": {
+      "advisory_contract": {
+        "name": "globiq.stage09_advisory",
+        "version": "stage09-advisory/1"
+      },
+      "advisory_id": "adv_015229cb039ca10c",
+      "authority": {
+        "class": "ADVISORY_NON_AUTHORITATIVE",
+        "backend_comparison_run": false,
+        "backend_finding": false,
+        "human_review_completed": false,
+        "relationship_independently_verified": false,
+        "granted_authority": "NONE"
+      },
+      "source": {
+        "contract": {
+          "name": "globiq.document_comparison",
+          "version": "cmp-0.1"
+        },
+        "comparison_id": "cmp_9c0c479b5ce7c472",
+        "engine_rules_version": "cmp-rules-0.1.0",
+        "pair_id": null,
+        "overall_status": "not_run",
+        "result_category": null,
+        "human_review_needed_by_source": true,
+        "qualifiers": []
+      },
+      "documents": [
+        {
+          "role": "first",
+          "source_document_id": "doc_e57002c0bb31",
+          "source_output_id": "out_d479e038fa37c9fd",
+          "source_digest": "e57002c0bb31ba1d271433fd66c923319a3a980a552de577687fefabe5d5ba52",
+          "source_document_type": "purchase_order",
+          "source_processing_outcome": "processed",
+          "usable": true,
+          "family_mapping": {
+            "status": "UNSUPPORTED",
+            "backend_target": null,
+            "reason": "the Backend has no document family for this type (families: COMMERCIAL_INVOICE, PACKING_LIST)",
+            "decision_refs": [
+              "D-03"
+            ]
+          },
+          "backend_binding": {
+            "status": "UNRESOLVED",
+            "reason": "NO_BACKEND_VERSION_MAPPING",
+            "document_version_id": null
+          }
+        },
+        {
+          "role": "second",
+          "source_document_id": "doc_a1082f697f19",
+          "source_output_id": "out_8cb887d62cae4546",
+          "source_digest": "a1082f697f19773dad9253c66536a21f47991005da7114dba7f69de6c392a78e",
+          "source_document_type": "invoice",
+          "source_processing_outcome": "processed",
+          "usable": true,
+          "family_mapping": {
+            "status": "MAPPED",
+            "backend_target": "COMMERCIAL_INVOICE",
+            "reason": "recorded NLP-owner decision (2026-11-20); Backend acceptance of this mapping is still an open question (BD-7)",
+            "decision_refs": [
+              "BD-7",
+              "D-03"
+            ]
+          },
+          "backend_binding": {
+            "status": "UNRESOLVED",
+            "reason": "NO_BACKEND_VERSION_MAPPING",
+            "document_version_id": null
+          }
+        }
+      ],
+      "relationship": {
+        "mode": "synthetic_fixture_assumed",
+        "label": "ASSUMED - synthetic test fixture (trusted fixture assumption, NOT verified)",
+        "basis": "declared by the fixture manifest local-agent-declaration/1 (case local_e57002c0bb31_a1082f697f19); the manifest says the documents are SYNTHETIC and form one test transaction",
+        "independently_verified": false,
+        "backend_link": {
+          "status": "NOT_A_BACKEND_LINK"
+        }
+      },
+      "findings": [],
+      "unresolved_issues": [
+        {
+          "code": "PAIR_NOT_CONFIGURED",
+          "severity": "blocking",
+          "detail": "purchase_order <-> invoice is not a configured comparison pair (configured: invoice<->packing_slip, invoice<->shipping_order, packing_slip<->shipping_order, credit_note<->invoice, goods_received_note<->purchase_order). No pair is added silently."
+        }
+      ],
+      "mapping_summary": {
+        "counts": {
+          "MAPPED": 1,
+          "UNMAPPED": 0,
+          "UNSUPPORTED": 1,
+          "POLICY_BLOCKED": 0,
+          "REQUIRES_DECISION": 0
+        },
+        "unresolved_backend_bindings": 2,
+        "pair_displayable_against_backend": false,
+        "open_decisions": [
+          "D-03"
+        ]
+      },
+      "validation": {
+        "status": "VALID",
+        "source_contract_version": "cmp-0.1",
+        "errors": []
+      }
+    }
+  },
+  "run": {
+    "run_id": "run_668dfc7954f74d7e",
+    "created_at": "2026-12-28T02:13:10",
+    "finished_at": "2026-12-28T02:13:17",
+    "agent": {
+      "name": "globiq.local_document_agent",
+      "version": "local-agent/1"
+    },
+    "request": {
+      "pair_id": null,
+      "relationship": "declared_synthetic",
+      "synthetic_attestation": true,
+      "strict_units": false
+    },
+    "outcome": {
+      "code": "COMPARISON_REFUSED",
+      "message": "the comparison engine refused: PAIR_NOT_CONFIGURED"
+    },
+    "documents": {
+      "first": {
+        "display_name": "po_base.pdf",
+        "source_kind": "sample",
+        "sample_id": "po_base"
+      },
+      "second": {
+        "display_name": "inv_base.pdf",
+        "source_kind": "sample",
+        "sample_id": "inv_base"
+      }
+    },
+    "comparison_state": {
+      "state": "refused",
+      "exit_code": 1,
+      "result_category": null,
+      "comparison_id": "cmp_9c0c479b5ce7c472",
+      "refusal_codes": [
+        "PAIR_NOT_CONFIGURED"
+      ],
+      "detail": "Not run: the comparison was refused (see eligibility). No field was compared and no result category exists."
+    },
+    "advisory_state": {
+      "state": "built",
+      "advisory_valid": true,
+      "errors": []
+    }
+  },
+  "limitations": [
+    "Local, synthetic, internal test only. This is not production approval, regulatory compliance or authorization to process real customer documents.",
+    "The relationship between the two documents is a tester's declaration (a test assumption) or unresolved. It is never independently verified by this tool.",
+    "A comparison result is machine advice. It is not an approval, not a Backend ComparisonRun or Finding, not a Human Review decision and not a statement that the documents are correct.",
+    "The document-type classifier score is uncalibrated. Below its threshold the document type stays unresolved and nothing is compared.",
+    "Evidence locations are block-level: a box marks the text block that contains a value, not the value itself. Where no box exists, source highlighting is unavailable.",
+    "Quantities are compared as numbers; a missing unit of measure is flagged, never assumed. No unit conversion is performed.",
+    "Nothing is stored in the Backend. The run folder is temporary and is deleted automatically."
+  ],
+  "reproducibility": "content_digest covers the `deterministic` block only (documents, comparison result without file locations, advisory). It contains no clock, run id or path."
+}

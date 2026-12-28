@@ -2,13 +2,15 @@
 
 Everything below was measured on this machine; nothing is estimated. No request reached Twilio or Google at any point. "Verified" means verified with mocked services and synthetic data.
 
+**Updated by the engineering review of 2026-12-28** (new branch `feat/adi-01-02-hardening`, because pull request #100 had already merged): the figures below are the post-review figures; what the review found and changed, with severities and a requirement-by-requirement traceability, is in [ENGINEERING_REVIEW_2026-12-28.md](ENGINEERING_REVIEW_2026-12-28.md). Live Twilio delivery remains **not verified**.
+
 ## 1. Test results
 
-Python `D:\anaconda\python.exe` (3.14.6), run from `services/document-processor`, base `origin/main` at `6119461`.
+Python `D:\anaconda\python.exe` (3.14.6; the ADI tests also pass on 3.10), run from `services/document-processor`. The original implementation was built on `origin/main` at `6119461`; the review is based on `251991a` (the merge of that implementation).
 
 | Suite | Command | Result |
 |---|---|---|
-| New ADI tests | `python -m unittest discover -s adi/tests -t .` | **125 tests OK** (1 skipped when the Twilio SDK is absent, because the official-validator comparison needs it; **0 skipped, 125 OK** in a scratch venv with `twilio` 9.14.1 and `google-genai` 3.12.0) |
+| New ADI tests | `python -m unittest discover -s adi/tests -t .` | **204 tests OK** (125 at the original delivery; 1 skipped when the Twilio SDK is absent, because the official-validator comparison needs it; **0 skipped, 204 OK** in a scratch venv with `twilio` 9.14.1 and `google-genai` 3.12.0) |
 | Excel engine (existing) | `python -m unittest discover -s excel_reconciliation/tests -t .` | 57 OK, before and after the ADI code was added |
 | Local Document Agent security and boundaries (existing) | `... -s local_agent/tests -p "test_security_and_boundaries.py" -t .` | 33 OK |
 | Local Document Agent Excel flow (existing) | `... -p "test_excel_flow.py" -t .` | 11 OK |
@@ -66,7 +68,8 @@ Legend: **Done** = implemented and verified with mocks or synthetic data. **Part
 |---|---|
 | Flow: agent output, deterministic validation, formatter, notification policy, approved delivery, Twilio | Done (`adi/delivery.py`) |
 | No LLM in the phase | Done |
-| Excel verification: calculations, matched records, quantity differences, currency, evidence, completeness, unresolved | Done (17 checks, 18 with workbook re-check) |
+| Excel verification: calculations, matched records, quantity differences, currency, evidence, completeness, unresolved | Done (17 checks, 18 with workbook re-check); malformed or non-finite input is refused cleanly (`STRUCTURE_READABLE`) |
+| PDF verification: consistency with the agent's own result | Done (14 checks plus the data-class label check): overall category and review flag against the findings, synthetic label against the agent's attestation; refused and unsupported pairs produce a "no comparison" report |
 | Verification independent of any future LLM step | Done (no model imports; runs on the result alone) |
 | Separate Excel and PDF formatters, concise, WhatsApp-readable, generated from results, language option | Done (en, ar; summary/detailed) |
 | No unsupported commercial conclusions | Done (wording test; "recorded differences, not confirmed losses") |
@@ -74,12 +77,12 @@ Legend: **Done** = implemented and verified with mocks or synthetic data. **Part
 | Manual smoke-test command; no automatic live message | Done (`python -m adi smoke-test`; needs config, digest and `--send`) |
 | No paid resources | Done: none created |
 | Sandbox restrictions documented (join, 24-hour window, rate, length) | Done, from Twilio's documentation (TWILIO_SANDBOX_GUIDE.md); **not exercised live** |
-| Recipient authorisation, content-bound approval, dry run, duplicate prevention, timeouts, safe retry, ambiguity, message ids, status, sanitised errors | Done (README table; tests) |
+| Recipient authorisation, content-bound approval, dry run, duplicate prevention, timeouts, safe retry, ambiguity, message ids, status, sanitised errors | Done (README table; tests). Review additions: an interrupted or killed send is resolvable, status updates cannot move backwards, an unusable ledger sends nothing |
 | Provider acceptance distinguished from delivery | Done (`ACCEPTED` vs `DELIVERED`; CLI prints "confirmed delivery: YES" only for delivered/read) |
 | Callback authenticity | Partly: signature verification implemented and tested; **no HTTP endpoint** (needs a public URL). Local status query is the supported path |
 | Excel case reproduced from the real files | **Not done**: blocked (section 2) |
 | Live Twilio send | **Not done** by instruction; awaits the owner's credentials and explicit go-ahead |
-| Two local commits, push by owner | Done (see the final report) |
+| Clean Git history, push by owner | Done: the original implementation was two commits (merged as #100); the review is a series of atomic commits on `feat/adi-01-02-hardening`, pushed by the owner |
 
 ## 4. Known limitations
 
@@ -93,6 +96,9 @@ Legend: **Done** = implemented and verified with mocks or synthetic data. **Part
 - **PDF side** covers the Local Document Agent's `local-agent-report/1` for synthetic pairs only. `MATCH` findings whose normalised values differ are reported as open items rather than failures, because the comparison engine may legitimately match with explanations.
 - **Dependencies.** `twilio` is needed only for a real send (`pip install twilio`); `google-genai` only for ADI-03. Neither is added to a lock file (none exists for this service, and `requirements.lock` is not touched).
 - **Length budget.** 1000 characters is a conservative choice between Twilio's 1600 and a quoted 1024 for non-template WhatsApp text; not confirmed with a live send.
+- **Raw values in the detailed PDF level.** The two compared values can be a party name or an address; only `--opaque-refs` withholds text values. Short national-format phone numbers (under 13 digits) and company names are not detectable by pattern.
+- **Synthetic label for Excel.** The Excel result carries no attestation, so the data class is the operator's statement alone (PDF requires the agent's own attestation for `synthetic`).
+- **Intermediate commit.** `7669148` alone fails `check_secrets` (public sample token and key-header literals in a test); `fa48e41` and everything after it pass.
 - **Security-sensitive scope.** This is not Backend work and touches no authorisation, tenancy or Backend state.
 
 ## 5. Open decisions for the owner

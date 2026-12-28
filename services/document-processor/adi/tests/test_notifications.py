@@ -147,8 +147,9 @@ class DuplicateAndRetryTests(ServiceBase):
         key2 = s2.send(msg(), self.ok(msg())).ledger_key
         s2.resolve(key2, sent=False)
         self.assertEqual(s2.send(msg(), self.ok(msg())).status, ACCEPTED)
+        s2.ledger.update(key2, state="DELIVERED")
         with self.assertRaises(ValueError):
-            s2.resolve(key2, sent=True)                                                # only AMBIGUOUS entries are resolvable
+            s2.resolve(key2, sent=True)                                                # a settled entry (delivered) is not resolvable
 
     def test_a_definite_refusal_allows_a_deliberate_new_attempt(self):
         s = self.make(MockProvider([ProviderResult(FAILED, "mock", error_code="63015", error="not joined")]))

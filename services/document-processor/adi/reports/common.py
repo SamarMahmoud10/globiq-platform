@@ -13,6 +13,10 @@ STATUS_PASS, STATUS_OPEN, STATUS_FAIL = "PASS", "PASS_WITH_OPEN_ITEMS", "FAIL"
 MINOR_UNITS = {"KWD": 3, "BHD": 3, "OMR": 3, "JOD": 3, "TND": 3, "LYD": 3, "IQD": 3, "JPY": 0, "KRW": 0, "CLP": 0, "VND": 0}
 
 
+# What a structurally wrong input can raise while it is read. Verification turns these into a failed check, never into a traceback.
+MALFORMED = (KeyError, IndexError, TypeError, AttributeError, ValueError, ArithmeticError)
+
+
 class ReportError(Exception):
     pass
 
@@ -68,6 +72,8 @@ class ReportOptions:
             raise ReportError("detail level must be one of %s" % (DETAIL_LEVELS,))
         if not 200 <= self.max_chars <= 1600:
             raise ReportError("max_chars must be between 200 and 1600")
+        if not isinstance(self.max_findings, int) or isinstance(self.max_findings, bool) or not 0 <= self.max_findings <= 50:
+            raise ReportError("max_findings must be a whole number between 0 and 50")
 
 
 @dataclass
@@ -84,10 +90,12 @@ class ReportBundle:
 
 
 def dec(value):
+    """Exact Decimal of a stored value, or None. NaN and Infinity are not numbers a report may state, so they read as 'not a number' too."""
     try:
-        return Decimal(str(value))
+        d = Decimal(str(value))
     except (InvalidOperation, ValueError):
         return None
+    return d if d.is_finite() else None
 
 
 def fmt_amount(value, currency=None, signed=False):

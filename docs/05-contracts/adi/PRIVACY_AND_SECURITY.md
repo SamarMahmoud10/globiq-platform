@@ -17,7 +17,7 @@ Controls:
 - **Data minimisation.** The default detail level is `summary` (no item codes at all). `detailed` adds up to five findings; `--opaque-refs` replaces item codes by `ITEM-001` tokens whose reverse map stays in memory on this machine.
 - **Redaction.** `redact_text` removes e-mail addresses, phone numbers, long digit runs, credential shapes and file paths. `single_line` removes control and bidirectional-override characters and neutralises `{{ }}`, so a hostile cell value cannot forge a placeholder or reorder text.
 - **Placeholder assembly.** Message templates contain named placeholders; `assemble` fails when a placeholder has no value or a value has no placeholder. This is the mechanism a later LLM step must use: the model writes the sentence, local code fills in every number.
-- **Outbound validation.** Refuses raw bytes, `%PDF` / ZIP markers, base64 blobs, file paths, credential shapes, e-mails, phone numbers, long digit runs, cell references, file names, control characters, unresolved placeholders and over-length text. The refusal lists rule codes and never repeats the payload.
+- **Outbound validation.** Refuses raw bytes, `%PDF` / ZIP markers, base64 blobs, file paths, links, credential shapes (Twilio and Google keys, JWTs, Bearer tokens, PEM key headers), e-mails, international phone numbers, long digit runs, IBANs (mod-97 checksum), card numbers (13-19 digits, grouped or not, Luhn checksum), cell references, file names, control characters, unresolved placeholders and over-length text. The refusal lists rule codes and never repeats the payload.
 - **Data class.** Every message is `synthetic` or `authorized_real`. Real results must be given an explicit `--data-class`; the class is part of the approval, so an approval for synthetic text cannot send authorised-real text. `authorized_real` is a statement by the operator, not something the software verifies.
 
 Raw PDF and Excel files never cross either channel: the formatters read the structured result, and the validator refuses file content and paths.
@@ -56,11 +56,13 @@ Untrusted-content note for ADI-03: cell text and PDF text are attacker-influence
 
 ## 5. Notification integrity
 
-Recipient authorisation, approval bound to content, dry run, duplicate prevention, ambiguous-outcome handling, message-id tracking and sanitised errors are implemented in `adi/notifications/` and covered by `adi/tests/test_notifications.py`; the requirement-by-requirement table is in the "Notification reliability" section of this folder's `README.md`, which arrives with the delivery commit.
+Recipient authorisation, approval bound to content, dry run, duplicate prevention, ambiguous-outcome handling, message-id tracking and sanitised errors are implemented in `adi/notifications/` and covered by `adi/tests/test_notifications.py`; the requirement-by-requirement table is in the "Notification reliability" section of this folder's `README.md`, (also covered by the `test_hardening_*.py` files: interrupted sends, out-of-order status, ledger failures).
 
 ## 6. Residual risks
 
 - Approval is a digest the operator copies from the preview. It proves the operator saw that text; it does not authenticate who the operator is. Anyone with the machine, the env file and the command line can send.
 - The ledger is a local file: deleting it re-enables a send. It is a safety net against accidental repeats, not a security control.
-- The outbound validator is pattern-based. It cannot know that a free-text value is confidential; keeping free text out of the report (summary level) is the real control.
+- The outbound validator is pattern-based. It cannot know that a free-text value is confidential; keeping free text out of the report (summary level) is the real control. It does not detect national-format phone numbers shorter than 13 digits (they cannot be told apart from PO numbers), company names, or addresses.
+- The detailed PDF level states the two compared raw values, which can be a party name or an address. `--opaque-refs` withholds every text value that does not start with a digit; without it the operator is deciding to disclose those values by choosing `detailed` and `authorized_real`.
+- The Excel result carries no synthetic attestation, so nothing stops an operator labelling real data `synthetic`. For PDF the agent's own attestation is required for the `synthetic` label.
 - Twilio sandbox rules (join phrase, 24-hour window, rate limit) are enforced by Twilio, not here; the code only reports Twilio's answer.

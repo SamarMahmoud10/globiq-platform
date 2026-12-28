@@ -23,17 +23,19 @@ A failed verification stops the chain before any text exists. A refusal by the p
 | LLM adapter | `adi/llm.py` | provider-independent interface, Gemini adapter (lazy `google-genai`), disabled by default, **never called in ADI-01/02** |
 | SentinelX contract | `adi/security_contract.py` | the gate an LLM flow will need; documents that no SentinelX implementation exists |
 | Excel verification and report | `adi/reports/excel.py` | 17 independent checks on `xl-reconciliation-result/0.1` (18 when the workbooks are supplied), then the WhatsApp text |
-| PDF verification and report | `adi/reports/pdf.py` | 13 checks on `local-agent-report/1`, then the WhatsApp text |
+| PDF verification and report | `adi/reports/pdf.py` | 14 checks on `local-agent-report/1` (plus a data-class label check when the report is built), then the WhatsApp text |
 | Notification layer | `adi/notifications/` | `Message`, `Approval`, providers (mock, dry-run, Twilio WhatsApp), policy service, local ledger |
 | Delivery and CLI | `adi/delivery.py`, `adi/__main__.py` | the whole flow behind `python -m adi` |
-| Synthetic inputs | `adi/demo.py`, `adi/fixtures/` | reference-shaped Excel pair generated on demand; one PDF `report.json` from the bundled synthetic PDFs |
+| Synthetic inputs | `adi/demo.py`, `adi/fixtures/` | reference-shaped Excel pair generated on demand; four PDF `report.json` files written by the existing agent from the bundled synthetic PDFs (mismatch, clean match, refused document, unsupported pair) |
 | Future phases | `adi/extension_points.py` | Protocols only (ADI-03 reflection, ADI-04 local tools, ADI-05 gate); nothing implemented |
 
 ## Verification (what is re-derived before a report exists)
 
 Excel (`verify_excel_result`): required keys and finding fields; schema; `llm_used` is false; no approval or settlement authority; content digest recomputed; finding ids unique and sequential; every headline count recomputed from the findings; category counts; matched-record count and that no matched item is also a mismatch; **every difference recomputed as B minus A in exact decimals**; one declared currency (or totals withheld); currency on every monetary finding; **every financial total recomputed per rule**; the engine's own evidence self-check; primary evidence cells on every mismatch; and, when the two workbooks are supplied (`--workbooks A B`), every evidence cell re-verified against the file bytes. Ambiguous, not-comparable, requires-review and data-quality findings, and withheld currency, are not failures: they are reported as open items.
 
-PDF (`verify_pdf_report`): schema, content digest, no authority granted, both documents identified, comparison schema, finding ids, outcome counts recomputed, no mismatch whose normalised values are equal, evidence id and a located evidence status on every compared value, both documents fully processed. A comparison that was refused is reported as "no comparison was produced".
+PDF (`verify_pdf_report`): schema, content digest, no authority granted, both documents identified, comparison schema, finding ids, outcome counts recomputed, **the overall category and the human-review flag checked against the findings they summarise** (the engine's own rules: a potential-mismatch finding forces that category, review is always flagged unless the result is a clean match), no mismatch whose normalised values are equal, evidence id and a located evidence status on every compared value, both documents fully processed. A comparison that was refused or unsupported (the engine still emits an envelope with nothing compared) is reported as "no comparison was produced" with the engine's refusal codes. When the report is built, a message labelled `synthetic` additionally requires the agent's own recorded synthetic attestation (`DATA_CLASS_MATCHES_ATTESTATION`); the Excel result carries no such attestation, so for Excel the data class is the operator's statement alone.
+
+Malformed input (a missing or mistyped field, a non-numeric or non-finite amount, a result that is not a JSON object) never raises: it fails `STRUCTURE_READABLE` or `COMPLETENESS_KEYS`, and a verified result that still cannot be rendered fails `REPORT_BUILDABLE`.
 
 Any failed check raises `ReportRefused`; the CLI prints the failing check ids and exits with code 2.
 
@@ -52,8 +54,11 @@ Separate formatters, no shared wording about money. Options: `--lang en|ar`, `--
 | Timeouts | bounded HTTP timeout (15 s), no SDK retries; a timeout or reset is `AMBIGUOUS` | `test_timeouts_and_dropped_connections...` |
 | Safe retry | only HTTP 429 (definitely not processed), at most 2 retries with 1 s and 3 s backoff; **never** after a timeout, reset or 5xx | `test_rate_limit_...`, `test_ambiguous_outcome_is_never_retried...` |
 | Ambiguous outcomes | stay blocking; the operator checks the Twilio console and runs `python -m adi resolve --key K --sent` or `--not-sent` | `test_operator_resolution...` |
+| Interrupted or killed send | Ctrl+C during the request records `AMBIGUOUS` (`INTERRUPTED`) and still propagates; a process that died after claiming leaves `ATTEMPTING`. Both keep blocking and can be resolved by the operator, as can an `ACCEPTED` message that never arrives. `DELIVERED`, `FAILED` and already-resolved entries cannot | `test_hardening_delivery.py` |
+| Ledger unavailable | if the claim cannot be written (unwritable folder, lock held) nothing is sent: `LEDGER_UNAVAILABLE` | `LedgerUnavailableTests` |
 | Message id | stored in the ledger; `python -m adi list` | `test_message_id_...` |
-| Acceptance is not delivery | `ACCEPTED` until a status query or callback says `delivered` or `read`; `sent` stays accepted; a late `queued` cannot undo `DELIVERED` | `StatusTests` |
+| Acceptance is not delivery | `ACCEPTED` until a status query or callback says `delivered` or `read`; `sent` stays accepted | `StatusTests` |
+| Out-of-order status | an update is applied only when it is further along the provider lifecycle (queued, sending, sent, delivered or failed, read); a late `queued` or `sent` changes nothing, and `delivered` and `failed` share a rank so the first terminal answer is kept | `test_hardening_status_order.py` |
 | Status | local query: `python -m adi status --key K` (fetches the message by id) | `test_status_query...` |
 | Callback authenticity | `NotificationService.apply_status_callback` verifies Twilio's HMAC-SHA1 signature (checked against Twilio's documented vector and, when the SDK is installed, against `RequestValidator`). No HTTP endpoint ships, because a public URL would be needed | `CallbackTests` |
 | Sanitised errors | credentials, ids, numbers and keys are scrubbed; Twilio codes 63015, 63016, 21211, 20003 add a plain-language hint | `test_errors_are_sanitised` |
@@ -61,7 +66,7 @@ Separate formatters, no shared wording about money. Options: `--lang en|ar`, `--
 ## Command reference
 
 ```
-python -m adi config
+python -m adi config                      # redacted settings, and every reason a live send is currently blocked (by code)
 python -m adi preview excel --demo        | preview excel --result reconciliation.json --workbooks A.xlsx B.xlsx --data-class authorized_real
 python -m adi preview pdf   --demo        | preview pdf   --report report.json --data-class synthetic
 python -m adi send    excel|pdf <source> --approve <digest> [--send]
@@ -71,4 +76,4 @@ python -m adi status --key <ledger key>   |  list  |  resolve --key <ledger key>
 
 Exit codes: 0 done (or simulated), 2 refused (disabled, recipient, outbound policy, duplicate, failed verification), 3 not approved, 4 provider failed or ambiguous, 64 configuration or usage.
 
-Setup and the first live test: [TWILIO_SANDBOX_GUIDE.md](TWILIO_SANDBOX_GUIDE.md). Results, limits and open decisions: [ACCEPTANCE_AND_LIMITATIONS.md](ACCEPTANCE_AND_LIMITATIONS.md).
+Running the whole demonstration (PowerShell commands for the agent, the web app, the Excel and PDF cases, dry run, status and tests): [LOCAL_DEMONSTRATION.md](LOCAL_DEMONSTRATION.md). Setup and the first live test: [TWILIO_SANDBOX_GUIDE.md](TWILIO_SANDBOX_GUIDE.md). Results, limits and open decisions: [ACCEPTANCE_AND_LIMITATIONS.md](ACCEPTANCE_AND_LIMITATIONS.md).

@@ -81,6 +81,17 @@ class Provider(Protocol):
     def fetch_status(self, message_sid: str) -> dict: ...
 
 
+# How far along the provider's own lifecycle a status is. Callbacks and status queries can arrive out of order, so an update is applied only when it is further along.
+# 'failed' and 'delivered' share a rank on purpose: whichever terminal answer was recorded first is kept, never flipped by a late, contradictory one.
+_STATUS_RANK = {"accepted": 0, "queued": 0, "scheduled": 0, "receiving": 0, "received": 0, "sending": 1, "sent": 2,
+                "delivered": 3, "failed": 3, "undelivered": 3, "canceled": 3, "read": 4}
+
+
+def status_rank(provider_status):
+    """-1 for a status this layer does not know (it never outranks a known one)."""
+    return _STATUS_RANK.get((provider_status or "").strip().lower(), -1)
+
+
 def delivery_state(provider_status):
     """Provider status text -> PENDING | SENT | DELIVERED | FAILED | UNKNOWN. 'sent' is handed to the carrier, not delivered."""
     s = (provider_status or "").lower()
