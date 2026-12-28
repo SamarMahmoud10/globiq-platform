@@ -51,6 +51,18 @@ def _canonical_digest(obj):
     return canonical_digest(obj)
 
 
+def rule_totals(findings, rule_id):
+    """-> (positive total, negative total, positive count, negative count) of the recorded differences (B - A) of one amount rule, recomputed exactly from the findings."""
+    rows = [_diff_of(f) for f in findings if f["status"] == "MISMATCH" and f["rule_id"] == rule_id and _diff_of(f) is not None]
+    return (sum((d for d in rows if d > 0), Decimal(0)), sum((d for d in rows if d < 0), Decimal(0)), sum(d > 0 for d in rows), sum(d < 0 for d in rows))
+
+
+def totals_agree(findings, field):
+    """True when the reported per-rule totals and counts equal the totals recomputed from the findings."""
+    pos, neg, pn, nn = rule_totals(findings, field["rule_id"])
+    return dec(field["positive_total"]) == pos and dec(field["negative_total"]) == neg and field["positive_count"] == pn and field["negative_count"] == nn
+
+
 def _diff_of(f):
     d = f.get("difference") or {}
     return dec(d.get("value")) if d.get("value") is not None else None
@@ -139,13 +151,11 @@ def _verify_excel_result(v, result, blobs):
     # financial totals, recomputed per rule
     bad_tot = []
     for x in fs.get("fields", []):
-        rows = [_diff_of(f) for f in mism if f["rule_id"] == x["rule_id"] and _diff_of(f) is not None]
         if not x.get("compared"):
             if x.get("positive_total") is not None or x.get("negative_total") is not None:
                 bad_tot.append(x["rule_id"])
             continue
-        pos, neg = sum((d for d in rows if d > 0), Decimal(0)), sum((d for d in rows if d < 0), Decimal(0))
-        if dec(x["positive_total"]) != pos or dec(x["negative_total"]) != neg or x["positive_count"] != sum(d > 0 for d in rows) or x["negative_count"] != sum(d < 0 for d in rows):
+        if not totals_agree(findings, x):
             bad_tot.append(x["rule_id"])
     v.add("FINANCIAL_TOTALS", not bad_tot, "per-field positive and negative totals recomputed from the findings" + ("; wrong: " + ", ".join(bad_tot) if bad_tot else ""))
 
