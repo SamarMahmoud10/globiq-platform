@@ -204,8 +204,11 @@ class GeminiAdapter:
             if self._client_factory:
                 self._client = self._client_factory(self.config)
             else:
-                from google import genai                   # official google-genai SDK, imported lazily
-                from google.genai import types
+                try:
+                    from google import genai               # official google-genai SDK, imported lazily
+                    from google.genai import types
+                except ImportError:
+                    raise LLMError("LLM_SDK_MISSING", "the google-genai package is not installed (pip install google-genai)")
                 self._client = genai.Client(api_key=self.config.api_key.reveal(), http_options=types.HttpOptions(timeout=int(self.config.timeout_seconds * 1000)))
         return self._client
 
