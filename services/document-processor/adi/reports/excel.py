@@ -11,7 +11,7 @@ import re
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
-from .common import (MALFORMED, STATUS_FAIL, Check, ReportBundle, ReportOptions, ReportRefused, Verification, build_text, dec, fill, fmt_amount, fmt_quantity,
+from .common import (MALFORMED, STATUS_FAIL, Check, FindingLine, Layout, ReportBundle, Segment, ReportOptions, ReportRefused, Verification, build_text, dec, fill, fmt_amount, fmt_quantity,
                      assert_no_placeholders)
 
 RESULT_SCHEMA = "xl-reconciliation-result/0.1"
@@ -249,45 +249,53 @@ def _finding_line(f, L, opts, refs, ccy):
     return fill(L["line_plain"], id=f["finding_id"], cat=cat, item=item, status=f["status"])
 
 
-def format_excel_whatsapp(result, verification, options):
+def excel_layout(result, verification, options):
+    """-> (Layout, facts, refs): every statement of the report as an identified segment. `format_excel_whatsapp` renders it in the canonical order."""
     L = LABELS[options.language]
     facts = excel_facts(result, verification)
     refs = OpaqueRefs() if options.opaque_refs else None
     h, ccy = facts["headline"], facts["currency"]
-    head = [L["title"], L["disclaimer"], L["data_synthetic"] if options.data_class == "synthetic" else L["data_authorized"], ""]
+    frame = [L["title"], L["disclaimer"], L["data_synthetic"] if options.data_class == "synthetic" else L["data_authorized"], ""]
+    segs = []
     items = [fill(L["items"], matched=facts["matched"])]
     for key, n in (("only_a", facts["only_a"]), ("only_b", facts["only_b"])):
         if n:
             items.append(fill(L[key], n=n))
-    head.append(" | ".join(items))
-    head.append(fill(L["disc_head"], n=h["total_discrepancies"]))
-    for key, n in (("quantity", h["quantity_discrepancies"]), ("monetary", h["monetary_discrepancies"]), ("missing", h["missing_or_duplicate_items"]), ("returns", h["returns_or_exceptions"])):
+    segs.append(Segment("items", (" | ".join(items),)))
+    segs.append(Segment("discrepancies", (fill(L["disc_head"], n=h["total_discrepancies"]),)))
+    for sid, key, n in (("count_quantity", "quantity", h["quantity_discrepancies"]), ("count_monetary", "monetary", h["monetary_discrepancies"]),
+                        ("count_missing", "missing", h["missing_or_duplicate_items"]), ("count_returns", "returns", h["returns_or_exceptions"])):
         if n:
-            head.append(fill(L[key], n=n))
+            segs.append(Segment(sid, (fill(L[key], n=n),)))
     if facts["financial_state"] == "SHOWN":
         shown = [x for x in facts["fields"] if x["compared"]]
         if shown:
-            head.append(fill(L["amounts_head"], ccy=ccy))
+            lines = [fill(L["amounts_head"], ccy=ccy)]
             for x in shown:
-                head.append(fill(L["amount"], label=L["field"][x["rule_id"]], pos=fmt_amount(x["positive"], ccy, True), pos_n=x["positive_n"], neg=fmt_amount(x["negative"], ccy), neg_n=x["negative_n"],
-                                 gross=fmt_amount(x["gross"], ccy)))
+                lines.append(fill(L["amount"], label=L["field"][x["rule_id"]], pos=fmt_amount(x["positive"], ccy, True), pos_n=x["positive_n"], neg=fmt_amount(x["negative"], ccy),
+                                  neg_n=x["negative_n"], gross=fmt_amount(x["gross"], ccy)))
+            segs.append(Segment("amounts", tuple(lines)))
         skipped = [L["field"][x["rule_id"]] for x in facts["fields"] if not x["compared"]]
         if skipped:
-            head.append(fill(L["not_compared"], labels=("، " if options.language == "ar" else ", ").join(skipped)))
+            segs.append(Segment("not_compared", (fill(L["not_compared"], labels=("، " if options.language == "ar" else ", ").join(skipped)),)))
     else:
-        head.append(fill(L["withheld"], reason=L["withheld_differ"] if facts["financial_reason"] == "CURRENCIES_DIFFER" else L["withheld_unresolved"]))
-    head.append(L["nonloss"])
-    head.append(fill(L["open"], n=facts["open_count"]) if facts["open_count"] else L["none_open"])
+        segs.append(Segment("amounts_withheld", (fill(L["withheld"], reason=L["withheld_differ"] if facts["financial_reason"] == "CURRENCIES_DIFFER" else L["withheld_unresolved"]),)))
+    segs.append(Segment("non_loss_notice", (L["nonloss"],)))
+    segs.append(Segment("open_items", (fill(L["open"], n=facts["open_count"]) if facts["open_count"] else L["none_open"],)))
     tail = [fill(L["verify"], status=L["status"][verification.status], ok=verification.passed_count, total=len(verification.checks), ev=facts["evidence"]), fill(L["ref"], ref=facts["digest"][:12])]
-    optional, hidden_base = [], 0
+    pool, hidden_base = [], 0
     if options.detail_level == "detailed":
         cands = _finding_candidates(result)
-        lines = [_finding_line(f, L, options, refs, ccy) for f in cands[: options.max_findings]]
-        optional, hidden_base = [""] + lines if lines else [], max(0, len(cands) - len(lines))
-    # the blank separator travels with the optional block; "+N more" is added by build_text
-    text, hidden = build_text(head, optional, tail, options.max_chars, more=lambda n: fill(L["more"], n=n), hidden_base=hidden_base) if optional else build_text(head, [], tail, options.max_chars)
+        pool = [FindingLine(f["finding_id"], _finding_line(f, L, options, refs, ccy)) for f in cands[: options.max_findings]]
+        hidden_base = max(0, len(cands) - len(pool))
+    facts["findings_shown"] = len(pool)
+    return Layout(frame, segs, pool, hidden_base, tail, lambda n: fill(L["more"], n=n), options.max_chars), facts, refs
+
+
+def format_excel_whatsapp(result, verification, options):
+    layout, facts, refs = excel_layout(result, verification, options)
+    text, _hidden = layout.compose()
     assert_no_placeholders(text)
-    facts["findings_shown"] = max(0, len(optional) - 1) if optional else 0
     return text, facts, refs
 
 
@@ -298,8 +306,10 @@ def excel_report(result, options=None, blobs=None):
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
     try:
-        text, facts, refs = format_excel_whatsapp(result, verification, options)
+        layout, facts, refs = excel_layout(result, verification, options)
+        text, _hidden = layout.compose()
+        assert_no_placeholders(text)
     except MALFORMED as exc:                    # verified, yet a field the formatter needs is unreadable: refuse rather than send a partial report
         verification.add("REPORT_BUILDABLE", False, "the report could not be built from this result (%s)" % type(exc).__name__)
         raise ReportRefused(verification)
-    return ReportBundle("excel_reconciliation", verification, text, facts, options, local_refs=refs)
+    return ReportBundle("excel_reconciliation", verification, text, facts, options, local_refs=refs, layout=layout)

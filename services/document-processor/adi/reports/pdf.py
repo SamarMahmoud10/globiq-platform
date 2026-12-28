@@ -10,7 +10,7 @@ import re
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
-from .common import (MALFORMED, STATUS_FAIL, ReportBundle, ReportOptions, ReportRefused, Verification, assert_no_placeholders, build_text, dec, fill)
+from .common import (MALFORMED, STATUS_FAIL, FindingLine, Layout, ReportBundle, Segment, ReportOptions, ReportRefused, Verification, assert_no_placeholders, build_text, dec, fill)
 
 REPORT_SCHEMA = "local-agent-report/1"
 COMPARISON_SCHEMA_NAME = "globiq.document_comparison"
@@ -203,44 +203,50 @@ def _distinct(seq):
     return out
 
 
-def format_pdf_whatsapp(report, verification, options):
+def pdf_layout(report, verification, options):
+    """-> (Layout, facts, refs): every statement of the report as an identified segment. `format_pdf_whatsapp` renders it in the canonical order."""
     L = LABELS[options.language]
     det, run = report["deterministic"], report["run"]
     comp = det.get("comparison") if _compared(report) else None
-    head = [L["title"], L["disclaimer"], L["data_synthetic"] if options.data_class == "synthetic" else L["data_authorized"], ""]
+    frame = [L["title"], L["disclaimer"], L["data_synthetic"] if options.data_class == "synthetic" else L["data_authorized"], ""]
     facts = {"digest": report["content_digest"], "compared": bool(comp)}
     refs = OpaqueRefs() if options.opaque_refs else None
-    optional, hidden_base = [], 0
+    segs, pool, hidden_base = [], [], 0
     if not comp:
         facts["refusal_codes"] = _refusal_codes(report)
-        head.append(fill(L["not_compared"], codes=", ".join(facts["refusal_codes"])))
+        segs.append(Segment("not_compared", (fill(L["not_compared"], codes=", ".join(facts["refusal_codes"])),)))
     else:
         oa, pair = comp["overall_assessment"], comp["pair"]
         counts = oa["outcome_counts"]
         review = counts["REQUIRES_REVIEW"] + counts["AMBIGUOUS"] + counts["NOT_COMPARABLE"] + counts["MISSING_VALUE"]
         cat = oa.get("result_category")
-        head.append(fill(L["pair"], pair=pair.get("label") or pair.get("pair_id")))
-        head.append(fill(L["result"], category=L["category"].get(cat, str(cat).replace("_", " "))))
-        head.append(fill(L["checks"], total=sum(counts.values()), match=counts["MATCH"], mismatch=counts["MISMATCH"], review=review))
+        segs.append(Segment("pair", (fill(L["pair"], pair=pair.get("label") or pair.get("pair_id")),)))
+        segs.append(Segment("result", (fill(L["result"], category=L["category"].get(cat, str(cat).replace("_", " "))),)))
+        segs.append(Segment("checks", (fill(L["checks"], total=sum(counts.values()), match=counts["MATCH"], mismatch=counts["MISMATCH"], review=review),)))
         reasons = _distinct(code for f in comp["findings"] if f["outcome"] != "MATCH" for code in f.get("reason_codes") or [])
         if reasons:
-            head.append(fill(L["reasons"], reasons=", ".join(reasons[:6])))
-        head.append(fill(L["review"], yn=L["yes"] if oa.get("human_review_needed") else L["no"]))
+            segs.append(Segment("reasons", (fill(L["reasons"], reasons=", ".join(reasons[:6])),)))
+        segs.append(Segment("human_review", (fill(L["review"], yn=L["yes"] if oa.get("human_review_needed") else L["no"]),)))
         facts.update({"counts": counts, "category": cat, "reasons": reasons, "human_review": bool(oa.get("human_review_needed"))})
         if options.detail_level == "detailed":
             rows = [f for f in comp["findings"] if f["outcome"] != "MATCH"]
-            lines = []
             for f in rows[: options.max_findings]:
                 item = f.get("item_key")
                 item = (refs.ref("item", item) if refs is not None else single_line(item, 24)) if item else "-"
-                lines.append(fill(L["line"], rule=f["rule_id"], item=item, check=single_line(f.get("check"), 60), a=_shown_value(f["sides"]["A"].get("raw_value"), L, refs is not None),
-                                  b=_shown_value(f["sides"]["B"].get("raw_value"), L, refs is not None)))
-            optional, hidden_base = ([""] + lines if lines else []), max(0, len(rows) - len(lines))
+                pool.append(FindingLine(f["finding_id"], fill(L["line"], rule=f["rule_id"], item=item, check=single_line(f.get("check"), 60),
+                                                              a=_shown_value(f["sides"]["A"].get("raw_value"), L, refs is not None),
+                                                              b=_shown_value(f["sides"]["B"].get("raw_value"), L, refs is not None))))
+            hidden_base = max(0, len(rows) - len(pool))
     codes = _distinct(u["code"] for u in verification.unresolved)
     if comp:                                      # without a comparison the line above already states why; repeating it as an "open item" would only add noise
-        head.append(fill(L["open"], n=len(verification.unresolved), codes=", ".join(codes[:4])) if verification.unresolved else L["none_open"])
+        segs.append(Segment("open_items", (fill(L["open"], n=len(verification.unresolved), codes=", ".join(codes[:4])) if verification.unresolved else L["none_open"],)))
     tail = [fill(L["verify"], status=L["status"][verification.status], ok=verification.passed_count, total=len(verification.checks)), fill(L["ref"], ref=report["content_digest"][:12])]
-    text, _hidden = build_text(head, optional, tail, options.max_chars, more=lambda n: fill(L["more"], n=n), hidden_base=hidden_base)
+    return Layout(frame, segs, pool, hidden_base, tail, lambda n: fill(L["more"], n=n), options.max_chars), facts, refs
+
+
+def format_pdf_whatsapp(report, verification, options):
+    layout, facts, refs = pdf_layout(report, verification, options)
+    text, _hidden = layout.compose()
     assert_no_placeholders(text)
     return text, facts, refs
 
@@ -255,8 +261,10 @@ def pdf_report(report, options=None):
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
     try:
-        text, facts, refs = format_pdf_whatsapp(report, verification, options)
+        layout, facts, refs = pdf_layout(report, verification, options)
+        text, _hidden = layout.compose()
+        assert_no_placeholders(text)
     except MALFORMED as exc:                    # verified, yet a field the formatter needs is unreadable: refuse rather than send a partial report
         verification.add("REPORT_BUILDABLE", False, "the report could not be built from this result (%s)" % type(exc).__name__)
         raise ReportRefused(verification)
-    return ReportBundle("pdf_comparison", verification, text, facts, options, local_refs=refs)
+    return ReportBundle("pdf_comparison", verification, text, facts, options, local_refs=refs, layout=layout)

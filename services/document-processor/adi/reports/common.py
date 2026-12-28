@@ -84,6 +84,7 @@ class ReportBundle:
     facts: dict
     options: ReportOptions
     local_refs: object = None            # OpaqueRefs when opaque references were used; stays on this machine
+    layout: object = None                # the report as identified segments (see Layout); lets a later step recompose the same statements
     @property
     def content_sha256(self):
         return hashlib.sha256(self.text.encode("utf-8")).hexdigest()
@@ -141,6 +142,42 @@ def build_text(head, optional, tail, max_chars, more=None, hidden_base=0):
     if len(text) > max_chars:
         raise ReportError("the mandatory part of the report exceeds %d characters" % max_chars)
     return text, hidden
+
+
+@dataclass(frozen=True)
+class Segment:
+    """One statement block of a report (a count line, the amounts block, the open-items line ...). `id` names it without revealing its content."""
+    id: str
+    lines: tuple
+
+
+@dataclass(frozen=True)
+class FindingLine:
+    source_id: str          # the agent's own finding id; it never reaches a model (a model sees an opaque reference)
+    line: str
+
+
+@dataclass
+class Layout:
+    """A report as data: a fixed frame, ordered statement segments, an optional pool of per-finding lines and a fixed tail. `compose` renders the SAME text the formatters always
+    produced when given the canonical order; the reflection workflow composes it from a validated draft's order instead."""
+    frame: list
+    segments: list
+    findings: list = field(default_factory=list)
+    findings_hidden_base: int = 0
+    tail: list = field(default_factory=list)
+    more: object = None
+    max_chars: int = 1000
+
+    def compose(self, segment_ids=None, finding_ids=None, extra_tail=()):
+        by_id = {s.id: s for s in self.segments}
+        order = list(by_id) if segment_ids is None else list(segment_ids)
+        head = list(self.frame) + [line for sid in order for line in by_id[sid].lines]
+        pool = {f.source_id: f for f in self.findings}
+        chosen = [pool[i] for i in (pool if finding_ids is None else finding_ids)]
+        optional = [""] + [f.line for f in chosen] if chosen else []
+        hidden_base = self.findings_hidden_base + (len(pool) - len(chosen))
+        return build_text(head, optional, list(extra_tail) + list(self.tail), self.max_chars, more=self.more, hidden_base=hidden_base)
 
 
 def fill(template, **values):
