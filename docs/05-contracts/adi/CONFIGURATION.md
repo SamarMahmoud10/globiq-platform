@@ -32,10 +32,11 @@ How values are read:
 All of these, together; any one missing means nothing leaves the machine:
 
 1. `NOTIFICATIONS_ENABLED=true`, `NOTIFICATION_DRY_RUN=false`, `NOTIFICATION_PROVIDER=twilio_whatsapp`
-2. the four Twilio values set, and the recipient equal to the message recipient
+2. the four Twilio values set and well formed (the Account SID is `AC` followed by 32 hexadecimal characters; sender and recipient are different numbers), and the recipient equal to the message recipient
 3. the report passes deterministic verification and the outbound privacy gate
 4. `--approve <digest>` where the digest is the one printed for exactly that text
 5. `--send` on the command line
 6. no earlier send of the same text to the same recipient in the ledger (unless the operator resolved it)
+7. a usable ledger folder (`GLOBIQ_ADI_STATE_DIR`): if the send cannot be claimed durably, nothing is sent (`LEDGER_UNAVAILABLE`)
 
-`python -m adi config` prints which of these modes is active without revealing any secret.
+`python -m adi config` prints the redacted settings and then either `LIVE SEND CONFIGURED (still needs an approved digest and --send; nothing has been sent)` or one line per blocker, by code: `NOTIFICATIONS_DISABLED`, `DRY_RUN`, `PROVIDER`, `MISSING_CREDENTIALS`, `INVALID_ACCOUNT_SID`, `MISSING_NUMBERS`, `SAME_NUMBER`. It checks the configuration offline; it does not contact Twilio and never prints a credential or a full number.
