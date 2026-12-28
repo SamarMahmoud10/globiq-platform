@@ -76,4 +76,4 @@ python -m adi status --key <ledger key>   |  list  |  resolve --key <ledger key>
 
 Exit codes: 0 done (or simulated), 2 refused (disabled, recipient, outbound policy, duplicate, failed verification), 3 not approved, 4 provider failed or ambiguous, 64 configuration or usage.
 
-Setup and the first live test: [TWILIO_SANDBOX_GUIDE.md](TWILIO_SANDBOX_GUIDE.md). Results, limits and open decisions: [ACCEPTANCE_AND_LIMITATIONS.md](ACCEPTANCE_AND_LIMITATIONS.md).
+Running the whole demonstration (PowerShell commands for the agent, the web app, the Excel and PDF cases, dry run, status and tests): [LOCAL_DEMONSTRATION.md](LOCAL_DEMONSTRATION.md). Setup and the first live test: [TWILIO_SANDBOX_GUIDE.md](TWILIO_SANDBOX_GUIDE.md). Results, limits and open decisions: [ACCEPTANCE_AND_LIMITATIONS.md](ACCEPTANCE_AND_LIMITATIONS.md).
