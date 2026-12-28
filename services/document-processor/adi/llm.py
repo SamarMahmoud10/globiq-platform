@@ -181,6 +181,16 @@ def _sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def gate_text(request):
+    """The exact text a security gate is asked about for a request: the system text, then the user turn. Whoever attests a request digest uses this same function."""
+    contents = request_contents(request)
+    return contents if not request.system else request.system + "\n" + contents
+
+
+def gate_digest(request):
+    return _sha(gate_text(request))
+
+
 class GeminiAdapter:
     name = "gemini"
 
@@ -213,9 +223,9 @@ class GeminiAdapter:
                     guard(request.system)
         except OutboundViolation as v:
             raise LLMError("LLM_OUTBOUND_REFUSED", str(v))
-        gate_text = contents if not request.system else request.system + "\n" + contents
+        text = gate_text(request)
         try:
-            require_allow(self.gate, GateRequest(DIRECTION_TO_LLM, CHANNEL_LLM, gate_text, _sha(gate_text), request.task))
+            require_allow(self.gate, GateRequest(DIRECTION_TO_LLM, CHANNEL_LLM, text, _sha(text), request.task))
         except SecurityBlocked as b:
             raise LLMError("LLM_SECURITY_GATE_" + b.verdict.decision.upper(), str(b))
 
