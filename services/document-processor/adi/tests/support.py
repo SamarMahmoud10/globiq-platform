@@ -89,3 +89,35 @@ def factory_for(client):
 def without_module(name):
     """Context manager: importing `name` raises ImportError (for example, the twilio SDK is not installed)."""
     return mock.patch.dict(sys.modules, {name: None})
+
+
+class FakeGeminiClient:
+    """A stand-in for google.genai.Client with the real call shape: models.generate_content(model=, contents=, config=). Every request is recorded.
+    `plan` items: an Exception (raised), a str (a text answer), a dict {"text":..., "calls":[(name, args)], "usage":(in, out, total)} or a callable(request_record) returning one of those."""
+
+    def __init__(self, plan=None):
+        self.plan, self.requests = list(plan or []), []
+        outer = self
+
+        class Models:
+            def generate_content(self, model, contents, config=None):
+                rec = {"model": model, "contents": contents, "config": config}
+                outer.requests.append(rec)
+                item = outer.plan.pop(0) if outer.plan else "{}"
+                if callable(item):
+                    item = item(rec)
+                if isinstance(item, Exception):
+                    raise item
+                if isinstance(item, str):
+                    item = {"text": item}
+                u = item.get("usage", (11, 7, 18))
+                calls = [SimpleNamespace(name=n, args=a) for n, a in item.get("calls", [])]
+                um = SimpleNamespace(prompt_token_count=u[0], candidates_token_count=u[1], total_token_count=u[2], thoughts_token_count=None) if u else None
+                return SimpleNamespace(text=item.get("text"), function_calls=calls or None, usage_metadata=um)
+        self.models = Models()
+
+
+class HttpError(Exception):
+    def __init__(self, code, msg="provider said no"):
+        super().__init__(msg)
+        self.code = code

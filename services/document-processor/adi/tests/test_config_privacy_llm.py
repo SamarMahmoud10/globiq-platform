@@ -144,7 +144,7 @@ class FakeGenAIClient:
         outer = self
 
         class Models:
-            def generate_content(self, model, contents):
+            def generate_content(self, model, contents, config=None):
                 outer.calls.append((model, contents))
                 item = outer.plan.pop(0)
                 if isinstance(item, Exception):
