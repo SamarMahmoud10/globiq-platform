@@ -19,6 +19,7 @@ from .providers import DryRunProvider, MockProvider, TwilioWhatsAppProvider
 
 MAX_SAFE_RETRIES = 2
 BACKOFF_S = (1.0, 3.0)
+RESOLVABLE = frozenset({L.ATTEMPTING, "AMBIGUOUS", "ACCEPTED"})
 
 # Outcome statuses
 SKIPPED_DISABLED = "SKIPPED_DISABLED"
@@ -83,24 +84,37 @@ class NotificationService:
             return Outcome(DUPLICATE_BLOCKED, "the same content was already sent to this recipient (state %s%s)" % (
                 existing["state"], ", message id " + existing["message_sid"] if existing.get("message_sid") else ""), self.provider.name, existing.get("message_sid", ""), key)
         attempts, result = 0, None
-        while True:
-            attempts += 1
-            try:
-                result = self.provider.send(message)
-            except Exception as exc:                          # a provider must never raise; if one does, the outcome is unknown
-                from .providers import ProviderResult
-                result = ProviderResult(AMBIGUOUS, self.provider.name, error_code=type(exc).__name__, error="provider raised before answering")
-            if result.status == FAILED and result.retryable and attempts <= MAX_SAFE_RETRIES:
-                self._sleep(BACKOFF_S[attempts - 1])
-                continue
-            break
+        try:
+            while True:
+                attempts += 1
+                try:
+                    result = self.provider.send(message)
+                except Exception as exc:                      # a provider must never raise; if one does, the outcome is unknown
+                    from .providers import ProviderResult
+                    result = ProviderResult(AMBIGUOUS, self.provider.name, error_code=type(exc).__name__, error="provider raised before answering")
+                if result.status == FAILED and result.retryable and attempts <= MAX_SAFE_RETRIES:
+                    self._sleep(BACKOFF_S[attempts - 1])
+                    continue
+                break
+        except BaseException:                                 # Ctrl+C or a forced exit while the request may be in flight: the message may exist, so the key must not stay "attempting"
+            self._record_interruption(key)
+            raise
         state = {ACCEPTED: "ACCEPTED", AMBIGUOUS: "AMBIGUOUS", FAILED: "FAILED"}.get(result.status, "AMBIGUOUS")
-        self.ledger.update(key, state=state, message_sid=result.message_sid, provider_status=result.provider_status, delivery=delivery_state(result.provider_status),
-                           error_code=result.error_code, error=result.error)
         detail = {ACCEPTED: "accepted by the provider; this is NOT confirmation of delivery",
                   AMBIGUOUS: "the provider gave no definite answer; the message may have been sent. It will NOT be retried automatically",
                   FAILED: "the provider refused the request: %s" % (result.error or result.error_code)}[state]
+        try:
+            self.ledger.update(key, state=state, message_sid=result.message_sid, provider_status=result.provider_status, delivery=delivery_state(result.provider_status),
+                               error_code=result.error_code, error=result.error)
+        except OSError:                                       # the answer is known but could not be written: report it, and the claim stays blocking
+            detail += "; WARNING: the local ledger could not be updated, the entry stays ATTEMPTING (resolve it after checking the provider console)"
         return Outcome(state, detail, self.provider.name, result.message_sid, key, attempts, [result.error_code] if result.error_code else [])
+
+    def _record_interruption(self, key):
+        try:
+            self.ledger.update(key, state="AMBIGUOUS", error_code="INTERRUPTED", error="the send was interrupted before the provider's answer was recorded")
+        except Exception:                                     # nothing more can be done here; the ATTEMPTING claim keeps blocking and `resolve` accepts it
+            pass
 
     # ---------------------------------------------------------------- status
     def refresh_status(self, key):
@@ -109,7 +123,7 @@ class NotificationService:
         if not entry:
             raise KeyError("unknown ledger key")
         if not entry.get("message_sid"):
-            raise ValueError("this entry has no message id to query (an ambiguous send never learned one)")
+            raise ValueError("this entry has no message id to query (the send never learned one); check the provider console, then use resolve")
         return self._apply_status(entry, self.provider.fetch_status(entry["message_sid"]))
 
     def _apply_status(self, entry, got):
@@ -127,12 +141,14 @@ class NotificationService:
         return self.ledger.update(entry["key"], state=state, provider_status=status, delivery=d, error_code=got.get("error_code") or entry.get("error_code", ""))
 
     def resolve(self, key, sent):
-        """The operator checked the provider console. sent=True blocks any resend; sent=False re-opens the key for a deliberate new send."""
+        """The operator checked the provider console. sent=True blocks any resend; sent=False re-opens the key for a deliberate new send.
+        Only an entry whose outcome is not settled can be resolved: ATTEMPTING (the process died or was stopped mid-send), AMBIGUOUS (no definite answer) or ACCEPTED
+        (taken by the provider but never confirmed). DELIVERED, FAILED and already-resolved entries are settled."""
         entry = self.ledger.get(key)
         if not entry:
             raise KeyError("unknown ledger key")
-        if entry["state"] != "AMBIGUOUS":
-            raise ValueError("only an AMBIGUOUS entry can be resolved by the operator")
+        if entry["state"] not in RESOLVABLE:
+            raise ValueError("only an ATTEMPTING, AMBIGUOUS or ACCEPTED entry can be resolved by the operator (this one is %s)" % entry["state"])
         return self.ledger.update(key, state=L.OPERATOR_SENT if sent else L.OPERATOR_NOT_SENT)
 
     # ---------------------------------------------------------------- status callbacks
