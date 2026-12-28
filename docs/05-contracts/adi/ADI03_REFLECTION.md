@@ -61,11 +61,20 @@ Out of scope here, deliberately: dynamic planning, document routing, cooperative
 
 ### Choosing a model identifier
 
-No identifier is hardcoded. The official list is <https://ai.google.dev/gemini-api/docs/models>; it must be checked on the day you choose. What a documentation search on 2026-12-28 showed (the pages were not fully consistent with one another, which is why a person must confirm):
+No identifier is hardcoded. The official list is <https://ai.google.dev/gemini-api/docs/models> (it redirects to `aistudio.google.com/docs/models`); it must be checked again on the day you choose. Read directly on 2026-12-28 (the page shows no last-updated date):
 
-- Flash-Lite candidates listed: `gemini-3.5-flash-lite` (the Gemini 3.5 Flash-Lite page also quotes $0.30 / $2.50 per million input / output tokens; confirm on the pricing page before relying on it), `gemini-3.1-flash-lite`, `gemini-2.5-flash-lite`.
-- Flash candidates listed: `gemini-3.8-flash`, `gemini-3.6-flash`.
-- Reported shut down: `gemini-3.1-flash-lite-preview`, `gemini-2.0-flash-lite`.
+| Model code | Stage stated on the page |
+|---|---|
+| `gemini-3.5-flash-lite` | Stable (Flash-Lite) |
+| `gemini-3.1-flash-lite` | Stable (Flash-Lite) |
+| `gemini-2.5-flash-lite` | no stage label; "not deprecated and will continue to be served until further notice" |
+| `gemini-3.8-flash` | Stable (Flash) |
+| `gemini-3.6-flash` | Stable (Flash) |
+| `gemini-3-flash-preview` | Preview |
+| `gemini-2.5-flash` | Deprecated; requests are routed to `gemini-3.5-flash-lite` |
+| `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-3.1-flash-lite-preview` | Shut down |
+
+**Not verified:** the models page does not state function-calling or structured-output (JSON schema) support per model. That has to be confirmed on each candidate's own page, or by the manual smoke test in 10.1, which exercises both. A search snippet quoted $0.30 / $2.50 per million input / output tokens for 3.5 Flash-Lite; confirm on the pricing page before entering prices in `LLM_INPUT_COST_PER_MTOK` / `LLM_OUTPUT_COST_PER_MTOK`.
 
 Suggested evaluation: one Flash-Lite and one Flash model on the same synthetic cases, comparing the measured evaluation, not a guess. Which one to use is an open decision (D-ADI03-02).
 
