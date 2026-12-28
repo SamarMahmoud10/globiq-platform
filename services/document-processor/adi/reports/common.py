@@ -72,6 +72,8 @@ class ReportOptions:
             raise ReportError("detail level must be one of %s" % (DETAIL_LEVELS,))
         if not 200 <= self.max_chars <= 1600:
             raise ReportError("max_chars must be between 200 and 1600")
+        if not isinstance(self.max_findings, int) or isinstance(self.max_findings, bool) or not 0 <= self.max_findings <= 50:
+            raise ReportError("max_findings must be a whole number between 0 and 50")
 
 
 @dataclass

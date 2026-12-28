@@ -170,7 +170,11 @@ KNOWN_KEYS = frozenset({"LLM_ENABLED", "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL
 def parse_env_file(path):
     """Read KEY=VALUE lines from a file the operator names. Only known ADI keys are accepted; values are never printed."""
     values = {}
-    for n, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        raise ConfigError("the env file cannot be read as UTF-8 text: %s" % Path(path).name)
+    for n, line in enumerate(text.splitlines(), 1):
         s = line.strip()
         if not s or s.startswith("#"):
             continue

@@ -27,6 +27,7 @@ REFUSED_RECIPIENT = "REFUSED_UNAUTHORIZED_RECIPIENT"
 REFUSED_OUTBOUND = "REFUSED_OUTBOUND_POLICY"
 REFUSED_APPROVAL = "REFUSED_NOT_APPROVED"
 DUPLICATE_BLOCKED = "DUPLICATE_BLOCKED"
+LEDGER_UNAVAILABLE = "LEDGER_UNAVAILABLE"
 
 
 @dataclass
@@ -79,7 +80,10 @@ class NotificationService:
             res = self.provider.send(message)
             return Outcome(SIMULATED, "dry run: the message was rendered and NOT sent", self.provider.name, attempts=1)
         key = L.send_key(self.provider.name, message.recipient, message.content_sha256)
-        entry, existing = self.ledger.claim(key, self.provider.name, message.recipient, message.content_sha256, message.data_class, message.kind)
+        try:
+            entry, existing = self.ledger.claim(key, self.provider.name, message.recipient, message.content_sha256, message.data_class, message.kind)
+        except (OSError, RuntimeError) as exc:       # without a durable claim there is no duplicate protection: nothing is sent
+            return Outcome(LEDGER_UNAVAILABLE, "the local send ledger is not usable (%s); nothing was sent. Check GLOBIQ_ADI_STATE_DIR" % type(exc).__name__, self.provider.name)
         if existing:
             return Outcome(DUPLICATE_BLOCKED, "the same content was already sent to this recipient (state %s%s)" % (
                 existing["state"], ", message id " + existing["message_sid"] if existing.get("message_sid") else ""), self.provider.name, existing.get("message_sid", ""), key)
