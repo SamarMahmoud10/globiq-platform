@@ -175,7 +175,8 @@ def metrics(results):
 def markdown(results, m):
     lines = ["# ADI-03 reflection evaluation (MOCKED)", "",
              "Evidence classification: **%s**. The model is scripted; everything else is the real local code. These figures measure the local safeguards and the loop, not Gemini." % EVIDENCE_CLASS,
-             "No live model was contacted. Live Gemini metrics: **NOT_RUN**.", "", "## Metrics", "", "| Metric | Value |", "|---|---|"]
+             "No live model was contacted. Live Gemini metrics: **NOT_RUN**.",
+             "Reproduce (from `services/document-processor`): `python -m adi.evaluation --write <file>`; the scenarios are in `adi/evaluation/scenarios.py`.", "", "## Metrics", "", "| Metric | Value |", "|---|---|"]
 
     def cell(v):
         return "%d / %d = %.1f%%" % (v["numerator"], v["denominator"], 100 * v["rate"]) if isinstance(v, dict) and "rate" in v and v["rate"] is not None else str(v)
