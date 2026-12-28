@@ -1,16 +1,26 @@
 """PDF report review: real Local Document Agent reports for the paths the first fixture did not cover (clean match, refused document, unsupported pair)."""
 import copy
+import hashlib
+import json
 import unittest
 
 from adi import demo
 from adi.privacy import CHANNEL_NOTIFICATION, validate_outbound
 from adi.reports import ReportOptions, ReportRefused, pdf_report, verify_pdf_report
 from adi.reports.common import STATUS_OPEN, STATUS_PASS
+from adi.reports.pdf import synthetic_attested
 from adi.tests.support import NoNetworkTestCase
 
 
 def failed(v):
     return sorted(c.id for c in v.checks if not c.ok)
+
+
+def redigest(report):
+    """What a buggy or hostile producer could do: change the result and recompute the content digest."""
+    canonical = json.dumps(report["deterministic"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    report["content_digest"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return report
 
 
 class RealReportPathsTests(NoNetworkTestCase):
@@ -54,6 +64,54 @@ class RealReportPathsTests(NoNetworkTestCase):
         with self.assertRaises(ReportRefused):
             pdf_report(r)
         self.assertTrue(failed(verify_pdf_report(r)))
+
+
+class AssessmentConsistencyTests(NoNetworkTestCase):
+    def test_the_bundled_reports_have_consistent_assessments(self):
+        for name in ("mismatch", "matched"):
+            self.assertNotIn("ASSESSMENT_CONSISTENT", failed(verify_pdf_report(demo.pdf_fixture(name))), name)
+
+    def test_a_matched_category_over_a_potential_mismatch_finding_is_refused_even_with_a_valid_digest(self):
+        r = copy.deepcopy(demo.pdf_fixture("mismatch"))
+        r["deterministic"]["comparison"]["overall_assessment"]["result_category"] = "matched_within_checked_scope"
+        redigest(r)
+        self.assertEqual(failed(verify_pdf_report(r)), ["ASSESSMENT_CONSISTENT"])
+        with self.assertRaises(ReportRefused):
+            pdf_report(r)
+
+    def test_a_missing_human_review_flag_is_refused(self):
+        r = copy.deepcopy(demo.pdf_fixture("mismatch"))
+        r["deterministic"]["comparison"]["overall_assessment"]["human_review_needed"] = False
+        redigest(r)
+        self.assertIn("ASSESSMENT_CONSISTENT", failed(verify_pdf_report(r)))
+
+    def test_an_unknown_category_is_refused(self):
+        r = copy.deepcopy(demo.pdf_fixture("matched"))
+        r["deterministic"]["comparison"]["overall_assessment"]["result_category"] = "approved"
+        redigest(r)
+        self.assertIn("ASSESSMENT_CONSISTENT", failed(verify_pdf_report(r)))
+
+
+class DataClassLabelTests(NoNetworkTestCase):
+    def test_the_bundled_synthetic_reports_are_attested(self):
+        for name in demo.PDF_FIXTURES:
+            self.assertTrue(synthetic_attested(demo.pdf_fixture(name)), name)
+
+    def test_a_report_without_the_agents_synthetic_attestation_cannot_be_labelled_synthetic(self):
+        r = copy.deepcopy(demo.pdf_fixture("matched"))
+        r["run"]["request"]["synthetic_attestation"] = False
+        with self.assertRaises(ReportRefused) as e:
+            pdf_report(r, ReportOptions(data_class="synthetic"))
+        self.assertEqual(failed(e.exception.verification), ["DATA_CLASS_MATCHES_ATTESTATION"])
+        b = pdf_report(r, ReportOptions(data_class="authorized_real"))          # the operator may still authorise it explicitly
+        self.assertIn("authorized by the operator", b.text)
+        self.assertNotIn("synthetic test data", b.text)
+
+    def test_malformed_attestation_blocks_the_synthetic_label(self):
+        for bad in (None, "yes", 1, {}):
+            r = copy.deepcopy(demo.pdf_fixture("matched"))
+            r["run"]["request"] = bad
+            self.assertFalse(synthetic_attested(r))
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ OUTCOMES = ("MATCH", "MISMATCH", "MISSING_VALUE", "AMBIGUOUS", "NOT_COMPARABLE",
 OPEN_OUTCOMES = ("MISSING_VALUE", "AMBIGUOUS", "NOT_COMPARABLE", "REQUIRES_REVIEW")
 REQUIRED_KEYS = ("report_schema", "content_digest", "authority", "deterministic", "run", "limitations")
 GOOD_EVIDENCE = ("location_verified", "not_required")
+CATEGORIES = ("matched_within_checked_scope", "potential_mismatch", "insufficient_data", "not_comparable")
+C_MATCHED, C_POTENTIAL_MISMATCH = CATEGORIES[0], CATEGORIES[1]
 
 
 def _compared(report):
@@ -27,6 +29,13 @@ def _compared(report):
 
 def _refusal_codes(report):
     return [str(c) for c in (((report.get("run") or {}).get("comparison_state") or {}).get("refusal_codes") or [])] or ["NOT_COMPARED"]
+
+
+def synthetic_attested(report):
+    """True only when the Local Document Agent itself recorded that these documents were declared synthetic test documents."""
+    request = (report.get("run") or {}).get("request") if isinstance(report.get("run"), dict) else None
+    authority = report.get("authority")
+    return isinstance(request, dict) and isinstance(authority, dict) and request.get("synthetic_attestation") is True and authority.get("synthetic_internal_only") is True
 
 
 def _canonical(obj):
@@ -75,6 +84,18 @@ def _verify_pdf_report(v, report):
     oa = comp.get("overall_assessment") or {}
     counts = {o: sum(1 for f in findings if f.get("outcome") == o) for o in OUTCOMES}
     v.add("OUTCOME_COUNTS", oa.get("outcome_counts") == counts, "reported %s, recomputed %s" % (oa.get("outcome_counts"), counts))
+    # the overall assessment must agree with the findings it summarises (the rules below are the engine's own, stated independently)
+    cat, review = oa.get("result_category"), oa.get("human_review_needed")
+    inconsistent = []
+    if cat not in CATEGORIES:
+        inconsistent.append("unknown result category")
+    if any(f.get("result_category") == C_POTENTIAL_MISMATCH for f in findings) and cat != C_POTENTIAL_MISMATCH:
+        inconsistent.append("a finding reports a potential mismatch but the overall category is not")
+    if cat == C_MATCHED and counts["REQUIRES_REVIEW"]:
+        inconsistent.append("matched although checks ask for review")
+    if (cat != C_MATCHED or counts["AMBIGUOUS"] or counts["MISSING_VALUE"] or counts["REQUIRES_REVIEW"]) and review is not True:
+        inconsistent.append("human review is not flagged although the result or its checks need it")
+    v.add("ASSESSMENT_CONSISTENT", not inconsistent, "overall category and review flag agree with the findings" + ("; " + "; ".join(inconsistent) if inconsistent else ""))
     # a mismatch whose normalised values are equal is a contradiction in the result itself
     contradictions, soft = [], []
     for f in findings:
@@ -210,6 +231,10 @@ def format_pdf_whatsapp(report, verification, options):
 def pdf_report(report, options=None):
     options = options or ReportOptions()
     verification = verify_pdf_report(report)
+    if verification.status != STATUS_FAIL:                   # the label on the message must not contradict what the agent recorded about the documents
+        labelled_synthetic = options.data_class == "synthetic"
+        verification.add("DATA_CLASS_MATCHES_ATTESTATION", not labelled_synthetic or synthetic_attested(report),
+                         "the message is labelled synthetic only when the agent recorded a synthetic attestation" if labelled_synthetic else "labelled as authorized by the operator")
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
     try:
