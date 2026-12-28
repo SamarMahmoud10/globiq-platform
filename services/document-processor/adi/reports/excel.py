@@ -11,7 +11,7 @@ import re
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
-from .common import (STATUS_FAIL, Check, ReportBundle, ReportOptions, ReportRefused, Verification, build_text, dec, fill, fmt_amount, fmt_quantity,
+from .common import (MALFORMED, STATUS_FAIL, Check, ReportBundle, ReportOptions, ReportRefused, Verification, build_text, dec, fill, fmt_amount, fmt_quantity,
                      assert_no_placeholders)
 
 RESULT_SCHEMA = "xl-reconciliation-result/0.1"
@@ -36,12 +36,24 @@ def _diff_of(f):
 
 
 def verify_excel_result(result, blobs=None):
-    """-> Verification. `blobs` ({'a': bytes, 'b': bytes}) additionally re-checks every evidence cell against the workbooks themselves."""
+    """-> Verification. `blobs` ({'a': bytes, 'b': bytes}) additionally re-checks every evidence cell against the workbooks themselves.
+    A result that is not shaped like `xl-reconciliation-result/0.1` (a missing or mistyped field, a non-numeric amount) fails the STRUCTURE_READABLE check: it never raises."""
     v = Verification()
+    try:
+        _verify_excel_result(v, result, blobs)
+    except MALFORMED as exc:
+        v.add("STRUCTURE_READABLE", False, "the result could not be read as %s (%s)" % (RESULT_SCHEMA, type(exc).__name__))
+    return v
+
+
+def _verify_excel_result(v, result, blobs):
+    if not isinstance(result, dict):
+        v.add("COMPLETENESS_KEYS", False, "the result is not a JSON object")
+        return
     missing = [k for k in REQUIRED_KEYS if k not in result]
     v.add("COMPLETENESS_KEYS", not missing, "missing: %s" % ", ".join(missing) if missing else "")
     if missing:
-        return v
+        return
     findings = result["findings"]
     bad = [f.get("finding_id", "?") for f in findings if any(k not in f for k in FINDING_KEYS)]
     v.add("COMPLETENESS_FINDINGS", not bad, "incomplete findings: %s" % ", ".join(map(str, bad[:5])) if bad else "")
@@ -54,7 +66,7 @@ def verify_excel_result(result, blobs=None):
     numbers = [int(m.group(1)) for m in (FINDING_ID_RE.match(i) for i in ids) if m]
     v.add("FINDING_IDS", len(numbers) == len(ids) and numbers == list(range(1, len(ids) + 1)), "unique and sequential")
     if bad:
-        return v
+        return
 
     # headline counts, recomputed from the findings
     s, h = result["summary"], result["summary"]["headline"]
@@ -137,7 +149,6 @@ def verify_excel_result(result, blobs=None):
     for x in fs.get("fields", []):
         if not x.get("compared"):
             v.notes.append({"code": "FIELD_NOT_COMPARED", "rule_id": x["rule_id"]})      # scope note: the report says so; it is not a case awaiting review
-    return v
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ report text
@@ -286,5 +297,9 @@ def excel_report(result, options=None, blobs=None):
     verification = verify_excel_result(result, blobs)
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
-    text, facts, refs = format_excel_whatsapp(result, verification, options)
+    try:
+        text, facts, refs = format_excel_whatsapp(result, verification, options)
+    except MALFORMED as exc:                    # verified, yet a field the formatter needs is unreadable: refuse rather than send a partial report
+        verification.add("REPORT_BUILDABLE", False, "the report could not be built from this result (%s)" % type(exc).__name__)
+        raise ReportRefused(verification)
     return ReportBundle("excel_reconciliation", verification, text, facts, options, local_refs=refs)

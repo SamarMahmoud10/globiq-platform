@@ -9,7 +9,7 @@ import json
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
-from .common import (STATUS_FAIL, ReportBundle, ReportOptions, ReportRefused, Verification, assert_no_placeholders, build_text, dec, fill)
+from .common import (MALFORMED, STATUS_FAIL, ReportBundle, ReportOptions, ReportRefused, Verification, assert_no_placeholders, build_text, dec, fill)
 
 REPORT_SCHEMA = "local-agent-report/1"
 COMPARISON_SCHEMA_NAME = "globiq.document_comparison"
@@ -24,11 +24,23 @@ def _canonical(obj):
 
 
 def verify_pdf_report(report):
+    """-> Verification. A report that is not shaped like `local-agent-report/1` fails the STRUCTURE_READABLE check: it never raises."""
     v = Verification()
+    try:
+        _verify_pdf_report(v, report)
+    except MALFORMED as exc:
+        v.add("STRUCTURE_READABLE", False, "the report could not be read as %s (%s)" % (REPORT_SCHEMA, type(exc).__name__))
+    return v
+
+
+def _verify_pdf_report(v, report):
+    if not isinstance(report, dict):
+        v.add("COMPLETENESS_KEYS", False, "the report is not a JSON object")
+        return
     missing = [k for k in REQUIRED_KEYS if k not in report]
     v.add("COMPLETENESS_KEYS", not missing, "missing: %s" % ", ".join(missing) if missing else "")
     if missing:
-        return v
+        return
     det = report["deterministic"]
     v.add("SCHEMA", report["report_schema"] == REPORT_SCHEMA, report["report_schema"])
     v.add("CONTENT_DIGEST", hashlib.sha256(_canonical(det).encode("utf-8")).hexdigest() == report["content_digest"], "recomputed from the deterministic block")
@@ -42,7 +54,7 @@ def verify_pdf_report(report):
         v.add("COMPARISON_PERFORMED", True, "no comparison was produced (state %s)" % state)
         for code in (report["run"].get("comparison_state") or {}).get("refusal_codes") or ["NOT_COMPARED"]:
             v.unresolved.append({"code": "COMPARISON_" + str(code), "finding_id": "", "rule_id": ""})
-        return v
+        return
     v.add("COMPARISON_PERFORMED", True, "compared")
     schema = comp.get("schema") or {}
     v.add("COMPARISON_SCHEMA", isinstance(schema, dict) and schema.get("name") == COMPARISON_SCHEMA_NAME, "%s %s" % (schema.get("name"), schema.get("version")) if isinstance(schema, dict) else "")
@@ -88,8 +100,6 @@ def verify_pdf_report(report):
     limited = sum((comp.get("processing_quality") or {}).get(k, {}).get("compared_values_with_limited_trust", 0) for k in ("A", "B"))
     if limited:
         v.unresolved.append({"code": "VALUES_WITH_LIMITED_TRUST", "finding_id": "", "rule_id": ""})
-    # one entry per code is enough for the report; keep the first occurrence
-    return v
 
 
 def _same(a, b):
@@ -192,5 +202,9 @@ def pdf_report(report, options=None):
     verification = verify_pdf_report(report)
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
-    text, facts, refs = format_pdf_whatsapp(report, verification, options)
+    try:
+        text, facts, refs = format_pdf_whatsapp(report, verification, options)
+    except MALFORMED as exc:                    # verified, yet a field the formatter needs is unreadable: refuse rather than send a partial report
+        verification.add("REPORT_BUILDABLE", False, "the report could not be built from this result (%s)" % type(exc).__name__)
+        raise ReportRefused(verification)
     return ReportBundle("pdf_comparison", verification, text, facts, options, local_refs=refs)
