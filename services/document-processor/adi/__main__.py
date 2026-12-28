@@ -80,9 +80,13 @@ def _print_bundle(b):
 def cmd_config(args):
     cfg = C.load_config(_env(args))
     print(json.dumps(cfg.redacted(), indent=2))
-    n = cfg.notifications
-    live = n.enabled and not n.dry_run and n.provider == "twilio_whatsapp"
-    print("mode          %s" % ("LIVE SEND POSSIBLE (after approval and --send)" if live else "no live send: " + ("notifications disabled" if not n.enabled else "dry run / not twilio_whatsapp")))
+    blockers = C.live_send_blockers(cfg)
+    if blockers:
+        print("mode          no live send is possible with this configuration")
+        for code, why in blockers:
+            print("   blocked by %-22s %s" % (code, why))
+    else:
+        print("mode          LIVE SEND CONFIGURED (still needs an approved digest and --send; nothing has been sent)")
     return EXIT_OK
 
 

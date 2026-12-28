@@ -18,6 +18,7 @@ FALSE = {"0", "false", "no", "off", ""}
 LLM_PROVIDERS = ("gemini",)
 NOTIFICATION_PROVIDERS = ("mock", "dry_run", "twilio_whatsapp")
 WA_NUMBER_RE = re.compile(r"^whatsapp:\+[1-9]\d{6,14}$")
+ACCOUNT_SID_RE = re.compile(r"^AC[0-9a-fA-F]{32}$")
 
 
 class ConfigError(ValueError):
@@ -107,6 +108,32 @@ class AdiConfig:
                               "whatsapp_to": mask_number(n.whatsapp_to) if n.whatsapp_to else "(not set)"},
             "state_dir": str(self.state_dir),
         }
+
+
+def twilio_problems(n):
+    """What stops a Twilio request for configuration reasons alone -> [(code, explanation)]. Nothing here contacts Twilio and no value is ever echoed."""
+    out = []
+    if not (n.twilio_account_sid and n.twilio_auth_token):
+        out.append(("MISSING_CREDENTIALS", "TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN must both be set"))
+    elif not ACCOUNT_SID_RE.match(n.twilio_account_sid.reveal()):
+        out.append(("INVALID_ACCOUNT_SID", "TWILIO_ACCOUNT_SID must be the Account SID: the letters AC followed by 32 hexadecimal characters (not an API key SID or a message SID)"))
+    if not n.whatsapp_from or not n.whatsapp_to:
+        out.append(("MISSING_NUMBERS", "TWILIO_WHATSAPP_FROM and TWILIO_WHATSAPP_TO must both be set"))
+    elif n.whatsapp_from == n.whatsapp_to:
+        out.append(("SAME_NUMBER", "TWILIO_WHATSAPP_FROM and TWILIO_WHATSAPP_TO are the same number; the sender must be the Twilio sandbox or sender number, the recipient your own phone"))
+    return out
+
+
+def live_send_blockers(cfg):
+    """Everything that currently keeps `python -m adi send --send` from transmitting -> [(code, explanation)]. Empty means a send is configured (it still needs an approval and --send)."""
+    n, out = cfg.notifications, []
+    if not n.enabled:
+        out.append(("NOTIFICATIONS_DISABLED", "NOTIFICATIONS_ENABLED is not true"))
+    if n.dry_run:
+        out.append(("DRY_RUN", "NOTIFICATION_DRY_RUN is true: messages are rendered, never sent"))
+    if n.provider != "twilio_whatsapp":
+        out.append(("PROVIDER", "NOTIFICATION_PROVIDER is %s, not twilio_whatsapp" % n.provider))
+    return out + twilio_problems(n)
 
 
 def default_state_dir(env):
