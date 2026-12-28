@@ -15,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from .secret_values import GOOGLE_KEY_RE, GENERIC_KEY_RE, TWILIO_SID_RE, WA_ADDRESS_RE
+from .secret_values import BEARER_RE, GOOGLE_KEY_RE, GENERIC_KEY_RE, JWT_RE, PEM_RE, TWILIO_SID_RE, WA_ADDRESS_RE
 
 CHANNEL_NOTIFICATION = "notification"     # a report to an authorised human recipient (WhatsApp)
 CHANNEL_LLM = "llm"                       # an external model provider (not used in ADI-01/02)
@@ -23,6 +23,9 @@ CHANNEL_LLM = "llm"                       # an external model provider (not used
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 INTL_PHONE_RE = re.compile(r"(?<![\w.])\+\d[\d \-]{7,15}\d(?!\w)")
 LONG_DIGITS_RE = re.compile(r"(?<![\d.,])\d{13,}(?![\d])")           # account / card-like runs; amounts with separators are not matched
+URL_RE = re.compile(r"(?:\b(?:https?|ftp)://|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}/)\S*", re.IGNORECASE)
+CARD_CANDIDATE_RE = re.compile(r"(?<![\w.,])\d(?:[ -]?\d){12,18}(?![\w])")             # 13-19 digits, possibly grouped by spaces or dashes
+IBAN_CANDIDATE_RE = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
 BASE64_RE = re.compile(r"[A-Za-z0-9+/]{200,}={0,2}")
 WIN_PATH_RE = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\[\w.$-]+\\)")
 POSIX_PATH_RE = re.compile(r"(?<![\w:])/(?:home|Users|tmp|var|etc|mnt|root)/[^\s]+")
@@ -58,6 +61,33 @@ CHANNELS = {
 }
 
 
+def luhn_valid(digits):
+    total, flip = 0, False
+    for ch in reversed(digits):
+        d = int(ch)
+        if flip:
+            d = d * 2 - 9 if d * 2 > 9 else d * 2
+        total += d
+        flip = not flip
+    return total % 10 == 0
+
+
+def iban_valid(candidate):
+    """ISO 13616 check: 15-34 characters and the mod-97 checksum. A random item or PO code almost never passes it, a real IBAN always does."""
+    s = candidate.replace(" ", "").upper()
+    if not 15 <= len(s) <= 34 or not s.isalnum():
+        return False
+    return int("".join(str(int(c, 36)) for c in s[4:] + s[:4])) % 97 == 1
+
+
+def card_numbers(text):
+    return [m for m in CARD_CANDIDATE_RE.finditer(text) if 13 <= len(re.sub(r"\D", "", m.group())) <= 19 and luhn_valid(re.sub(r"\D", "", m.group()))]
+
+
+def ibans(text):
+    return [m for m in IBAN_CANDIDATE_RE.finditer(text) if iban_valid(m.group())]
+
+
 def redact_text(text):
     """Replace e-mail addresses, phone numbers, long digit runs, credentials and file paths in free text. Amounts such as 1,234.50 are left alone."""
     s = "" if text is None else str(text)
@@ -65,6 +95,14 @@ def redact_text(text):
     s = EMAIL_RE.sub("[email]", s)
     s = WA_ADDRESS_RE.sub("[number]", s)
     s = INTL_PHONE_RE.sub("[number]", s)
+    s = PEM_RE.sub("[key-block]", s)
+    s = JWT_RE.sub("[token]", s)
+    s = BEARER_RE.sub("Bearer [token]", s)
+    s = URL_RE.sub("[link]", s)
+    for m in reversed(ibans(s)):
+        s = s[: m.start()] + "[iban]" + s[m.end():]
+    for m in reversed(card_numbers(s)):
+        s = s[: m.start()] + "[number]" + s[m.end():]
     s = TWILIO_SID_RE.sub("[id]", s)
     s = GOOGLE_KEY_RE.sub("[api-key]", s)
     s = GENERIC_KEY_RE.sub("[api-key]", s)
@@ -183,8 +221,14 @@ def violations(payload, channel):
             codes.append("ENCODED_BLOB")
         if WIN_PATH_RE.search(t) or POSIX_PATH_RE.search(t):
             codes.append("FILE_PATH")
-        if TWILIO_SID_RE.search(t) or GOOGLE_KEY_RE.search(t) or GENERIC_KEY_RE.search(t):
+        if TWILIO_SID_RE.search(t) or GOOGLE_KEY_RE.search(t) or GENERIC_KEY_RE.search(t) or JWT_RE.search(t) or BEARER_RE.search(t) or PEM_RE.search(t):
             codes.append("CREDENTIAL_SHAPE")
+        if URL_RE.search(t):
+            codes.append("URL")
+        if ibans(t):
+            codes.append("BANK_ACCOUNT_IBAN")
+        if card_numbers(t):
+            codes.append("CARD_NUMBER")
         if EMAIL_RE.search(t):
             codes.append("EMAIL_ADDRESS")
         if INTL_PHONE_RE.search(t) or WA_ADDRESS_RE.search(t):
