@@ -63,7 +63,7 @@ class ExcelReportTests(NoNetworkTestCase):
 
     def test_discrepancies_are_not_called_losses(self):
         text = excel_report(self.result).text
-        self.assertIn("not confirmed losses", text)
+        self.assertIn("not confirmed shortages or losses", text)
         self.assertIn("Not an approval", text)
         for word in ("lost", "owed", "claim", "refund", "penalty", "fraud"):
             self.assertNotIn(word, text.lower())

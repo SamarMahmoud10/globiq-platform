@@ -6,6 +6,7 @@ result as machine advice, never an approval or a compliance finding.
 """
 import hashlib
 import json
+import re
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
@@ -155,6 +156,7 @@ LABELS = {
         "category": {"matched_within_checked_scope": "matched within the checked scope", "potential_mismatch": "potential mismatch, needs human review",
                      "insufficient_data": "insufficient data", "not_comparable": "not comparable"},
         "line": "{{rule}} {{item}} ({{check}}): A {{a}} | B {{b}}",
+        "none": "(none)", "withheld": "[text withheld]",
     },
     "ar": {
         "title": "*Globiq | مقارنة المستندات*",
@@ -173,8 +175,23 @@ LABELS = {
         "category": {"matched_within_checked_scope": "مطابق ضمن نطاق الفحص", "potential_mismatch": "عدم تطابق محتمل، يلزم مراجعة بشرية",
                      "insufficient_data": "بيانات غير كافية", "not_comparable": "غير قابل للمقارنة"},
         "line": "{{rule}} {{item}} ({{check}}): A {{a}} | B {{b}}",
+        "none": "(لا يوجد)", "withheld": "[نص محجوب]",
     },
 }
+
+
+LEADS_WITH_NUMBER = re.compile(r"^[+-]?\d")
+
+
+def _shown_value(raw, labels, opaque, limit=24):
+    """One compared value for the detailed lines. An empty side says so (it is information, not a blank); with opaque references a text value (a party name, an address)
+    is withheld and only numbers, dates and quantities are shown."""
+    text = single_line(raw, limit)
+    if not text:
+        return labels["none"]
+    if opaque and not LEADS_WITH_NUMBER.match(text):
+        return labels["withheld"]
+    return text
 
 
 def _distinct(seq):
@@ -216,8 +233,8 @@ def format_pdf_whatsapp(report, verification, options):
             for f in rows[: options.max_findings]:
                 item = f.get("item_key")
                 item = (refs.ref("item", item) if refs is not None else single_line(item, 24)) if item else "-"
-                lines.append(fill(L["line"], rule=f["rule_id"], item=item, check=single_line(f.get("check"), 40), a=single_line(f["sides"]["A"].get("raw_value"), 24),
-                                  b=single_line(f["sides"]["B"].get("raw_value"), 24)))
+                lines.append(fill(L["line"], rule=f["rule_id"], item=item, check=single_line(f.get("check"), 60), a=_shown_value(f["sides"]["A"].get("raw_value"), L, refs is not None),
+                                  b=_shown_value(f["sides"]["B"].get("raw_value"), L, refs is not None)))
             optional, hidden_base = ([""] + lines if lines else []), max(0, len(rows) - len(lines))
     codes = _distinct(u["code"] for u in verification.unresolved)
     if comp:                                      # without a comparison the line above already states why; repeating it as an "open item" would only add noise

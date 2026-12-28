@@ -78,7 +78,13 @@ def single_line(text, limit=60):
     """A value taken from a workbook, made safe for a one-line message: no control characters, collapsed whitespace, bounded length."""
     s = re.sub(r"\s+", " ", CONTROL_RE.sub("", "" if text is None else str(text))).strip()
     s = s.replace("{{", "{ {").replace("}}", "} }")          # a cell value can never inject a placeholder
-    return s if len(s) <= limit else s[: limit - 1] + "…"
+    if len(s) <= limit:
+        return s
+    cut = s[: limit - 1]
+    space = cut.rfind(" ")
+    if space >= limit // 2:                                   # end on a whole word when that loses less than half the room
+        cut = cut[:space]
+    return cut.rstrip(" ,;:-(/&") + "…"
 
 
 def minimize(payload, allowed_keys):
