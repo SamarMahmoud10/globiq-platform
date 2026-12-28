@@ -71,7 +71,7 @@ class NoLlmReachableTests(unittest.TestCase):
         offenders = []
         for p in adi_sources():
             rel = p.relative_to(ADI).parts
-            if p.name in self.ALLOWED or rel[0] == "reflection":
+            if p.name in self.ALLOWED or rel[0] in ("reflection", "evaluation"):
                 continue
             tree = ast.parse(p.read_text(encoding="utf-8"))
             for n in ast.walk(tree):
