@@ -1,6 +1,6 @@
-# ADI-01 / ADI-02: verified Excel and PDF reports with approved WhatsApp delivery
+# ADI-01 / ADI-02 / ADI-03: verified Excel and PDF reports, approved WhatsApp delivery, and bounded model-assisted reflection
 
-Status: implemented locally, verified with mocked services and synthetic data only. **No LLM is used anywhere in this phase and none can be reached from any ADI command.** No live WhatsApp message has been sent. Not production ready.
+Status: implemented locally, verified with mocked services and synthetic data only. **ADI-01/02: no LLM is used and none can be reached from `config`, `preview`, `send`, `smoke-test`, `status`, `list` or `resolve`.** ADI-03 adds an optional, off-by-default, bounded reflection step (`reflect`) and a manual `llm-smoke`; see [ADI03_REFLECTION.md](ADI03_REFLECTION.md). No live WhatsApp message and no live Gemini request has been made. Not production ready.
 
 Code: [`services/document-processor/adi/`](../../../services/document-processor/adi/) (run from `services/document-processor`). It only **reads** the structured results of the existing agents; the Excel engine, the NLP stages and the Local Document Agent are unchanged.
 
@@ -20,14 +20,16 @@ A failed verification stops the chain before any text exists. A refusal by the p
 |---|---|---|
 | Configuration | `adi/config.py`, `adi/secret_values.py` | environment settings with safe defaults; credentials that cannot print ([CONFIGURATION.md](CONFIGURATION.md)) |
 | Privacy boundary | `adi/privacy.py` | allowlists, minimisation, redaction, opaque references, placeholder assembly, outbound validation ([PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md)) |
-| LLM adapter | `adi/llm.py` | provider-independent interface, Gemini adapter (lazy `google-genai`), disabled by default, **never called in ADI-01/02** |
+| LLM adapter | `adi/llm.py` | provider-independent interface, Gemini adapter (lazy `google-genai`; structured output, function calling, usage, bounded errors), disabled by default, **never called in ADI-01/02** |
 | SentinelX contract | `adi/security_contract.py` | the gate an LLM flow will need; documents that no SentinelX implementation exists |
 | Excel verification and report | `adi/reports/excel.py` | 17 independent checks on `xl-reconciliation-result/0.1` (18 when the workbooks are supplied), then the WhatsApp text |
 | PDF verification and report | `adi/reports/pdf.py` | 14 checks on `local-agent-report/1` (plus a data-class label check when the report is built), then the WhatsApp text |
 | Notification layer | `adi/notifications/` | `Message`, `Approval`, providers (mock, dry-run, Twilio WhatsApp), policy service, local ledger |
 | Delivery and CLI | `adi/delivery.py`, `adi/__main__.py` | the whole flow behind `python -m adi` |
 | Synthetic inputs | `adi/demo.py`, `adi/fixtures/` | reference-shaped Excel pair generated on demand; four PDF `report.json` files written by the existing agent from the bundled synthetic PDFs (mismatch, clean match, refused document, unsupported pair) |
-| Future phases | `adi/extension_points.py` | Protocols only (ADI-03 reflection, ADI-04 local tools, ADI-05 gate); nothing implemented |
+| Reflection (ADI-03) | `adi/reflection/`, `adi/reflect_commands.py` | context, claims, prompts, tools, gates, vault, bounded workflow; `reflect` and `llm-smoke` ([ADI03_REFLECTION.md](ADI03_REFLECTION.md)) |
+| Mocked evaluation (ADI-03) | `adi/evaluation/` | 43 scripted scenarios; results in [ADI03_EVALUATION_MOCKED.md](ADI03_EVALUATION_MOCKED.md) |
+| Future phases | `adi/extension_points.py` | the ADI-04 local-tool Protocol only; ADI-03 is implemented, ADI-04/05 are not |
 
 ## Verification (what is re-derived before a report exists)
 
@@ -72,8 +74,11 @@ python -m adi preview pdf   --demo        | preview pdf   --report report.json -
 python -m adi send    excel|pdf <source> --approve <digest> [--send]
 python -m adi smoke-test [--kind excel|pdf] [--lang ar] [--detail detailed] --approve <digest> [--send]
 python -m adi status --key <ledger key>   |  list  |  resolve --key <ledger key> --sent|--not-sent
+python -m adi reflect excel|pdf <source> [--manual-field po --manual-total 53] [--record run.json] [--approve <digest> [--send] [--accept-unreviewed]]   # ADI-03
+python -m adi llm-smoke [--authorize-live]                                                                   # ADI-03: two fixed synthetic requests
+python -m adi.evaluation [--write results.md]                                                                # ADI-03: mocked evaluation
 ```
 
-Exit codes: 0 done (or simulated), 2 refused (disabled, recipient, outbound policy, duplicate, failed verification), 3 not approved, 4 provider failed or ambiguous, 64 configuration or usage.
+Exit codes: 0 done (or simulated), 2 refused (disabled, recipient, outbound policy, duplicate, failed verification, reflection not configured), 3 not approved, 4 provider failed or ambiguous, 5 reflection did not complete (unreviewed fallback shown), 64 configuration or usage.
 
 Running the whole demonstration (PowerShell commands for the agent, the web app, the Excel and PDF cases, dry run, status and tests): [LOCAL_DEMONSTRATION.md](LOCAL_DEMONSTRATION.md). Setup and the first live test: [TWILIO_SANDBOX_GUIDE.md](TWILIO_SANDBOX_GUIDE.md). Results, limits and open decisions: [ACCEPTANCE_AND_LIMITATIONS.md](ACCEPTANCE_AND_LIMITATIONS.md).

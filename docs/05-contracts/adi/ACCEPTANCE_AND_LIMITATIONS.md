@@ -1,5 +1,7 @@
 # ADI-01 / ADI-02: results, acceptance checklist, limits and open decisions
 
+> **ADI-03** (Gemini integration, reflection, controlled tools) is documented separately in [ADI03_REFLECTION.md](ADI03_REFLECTION.md), with its own acceptance matrix, limits and decisions (D-ADI03-01..05). Nothing below was marked as passed because of it: **the ADI-02 live Twilio acceptance is still not done.**
+
 Everything below was measured on this machine; nothing is estimated. No request reached Twilio or Google at any point. "Verified" means verified with mocked services and synthetic data.
 
 **Updated by the engineering review of 2026-12-28** (new branch `feat/adi-01-02-hardening`, because pull request #100 had already merged): the figures below are the post-review figures; what the review found and changed, with severities and a requirement-by-requirement traceability, is in [ENGINEERING_REVIEW_2026-12-28.md](ENGINEERING_REVIEW_2026-12-28.md). Live Twilio delivery remains **not verified**.
