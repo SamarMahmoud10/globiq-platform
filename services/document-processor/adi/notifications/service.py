@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from ..privacy import CHANNEL_NOTIFICATION, OutboundViolation, validate_outbound
 from . import ledger as L
-from .base import ACCEPTED, AMBIGUOUS, DELIVERED, FAILED, SIMULATED, delivery_state
+from .base import ACCEPTED, AMBIGUOUS, DELIVERED, FAILED, SIMULATED, delivery_state, status_rank
 from .providers import DryRunProvider, MockProvider, TwilioWhatsAppProvider
 
 MAX_SAFE_RETRIES = 2
@@ -130,8 +130,9 @@ class NotificationService:
         status = got.get("status", "")
         d = delivery_state(status)
         state = entry["state"]
-        if state == "DELIVERED":
-            return self.ledger.update(entry["key"])          # an out-of-order 'sent' or 'queued' update never downgrades confirmed delivery
+        new_rank, old_rank = status_rank(status), status_rank(entry.get("provider_status"))
+        if old_rank >= 0 and new_rank <= old_rank:
+            return entry                                     # callbacks arrive out of order: a late 'queued' or 'sent', a repeat, or a contradictory terminal answer changes nothing
         if d == "DELIVERED":
             state = "DELIVERED"
         elif d == "FAILED":
