@@ -20,10 +20,10 @@ def load_json(path, limit=64 * 1024 * 1024):
         raise ConfigError("%s is not valid JSON" % p.name)
 
 
-def build_report(kind, data, options, blobs=None):
-    """kind: 'excel' | 'pdf'. Raises ReportRefused when deterministic verification fails."""
+def build_report(kind, data, options, blobs=None, manual=None):
+    """kind: 'excel' | 'pdf'. Raises ReportRefused when deterministic verification fails. `manual` (excel only) compares a hand-reported figure."""
     if kind == "excel":
-        return excel_report(data, options, blobs)
+        return excel_report(data, options, blobs, manual)
     if kind == "pdf":
         return pdf_report(data, options)
     raise ConfigError("kind must be excel or pdf")

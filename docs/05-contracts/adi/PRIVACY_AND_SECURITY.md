@@ -52,7 +52,9 @@ Consequences, all implemented in [`adi/security_contract.py`](../../../services/
 - The only gate today is `UnavailableGate`, which answers `unavailable`. `GeminiAdapter` treats anything except `allow` as "do not send", so an LLM-enabled flow cannot run until a real SentinelX (or an approved substitute) implements the contract.
 - `SENTINELX_STATUS` records `executable_component_found: false` and an empty capability list on purpose, so nothing downstream can claim a capability that does not exist.
 
-Untrusted-content note for ADI-03: cell text and PDF text are attacker-influenced data. The design keeps them out of model prompts (opaque references, allowlisted keys) and makes the model request local tools instead of reading files.
+Untrusted-content note: cell text and PDF text are attacker-influenced data. ADI-03 keeps them out of model prompts entirely (opaque references, closed vocabularies, a vault built from the whole result) and makes the model request local tools instead of reading files.
+
+**Update for ADI-03 (re-inspected 2026-12-28): the finding above is unchanged.** The `SecurityGate` contract is now called at every model boundary (request, answer, tool request); the SentinelX slot is optional and holds `UnavailableGate`, whose answer is recorded in every run record and never counted as a pass. A deterministic `StructuralPolicyGate` checks provenance only and detects nothing. SentinelX support for Excel content or tool outputs is **not claimed**. Full assessment and required future work: [ADI03_REFLECTION.md](ADI03_REFLECTION.md) section 5.
 
 ## 5. Notification integrity
 
@@ -66,3 +68,7 @@ Recipient authorisation, approval bound to content, dry run, duplicate preventio
 - The detailed PDF level states the two compared raw values, which can be a party name or an address. `--opaque-refs` withholds every text value that does not start with a digit; without it the operator is deciding to disclose those values by choosing `detailed` and `authorized_real`.
 - The Excel result carries no synthetic attestation, so nothing stops an operator labelling real data `synthetic`. For PDF the agent's own attestation is required for the `synthetic` label.
 - Twilio sandbox rules (join phrase, 24-hour window, rate limit) are enforced by Twilio, not here; the code only reports Twilio's answer.
+
+## 7. Model boundary (ADI-03)
+
+The external model receives only generic workflow types, block names, opaque finding and evidence references, categories, statuses, rule codes, counts of findings and approved placeholder names; never a file, a value, an item, a party, a file name or a credential. Four independent layers (no payload key can carry a value; a closed vocabulary per key; a vault built from the whole result with canary tests; an attested-request gate) apply to every request and every tool result, and the final report passes the existing notification policy and approval path unchanged. Details and the residual risks (finding-level categories and statuses are disclosed to the provider; counts are not secret; small whole numbers are protected structurally): [ADI03_REFLECTION.md](ADI03_REFLECTION.md) sections 4 and 12.
