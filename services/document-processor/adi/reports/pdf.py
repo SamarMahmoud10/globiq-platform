@@ -19,6 +19,16 @@ REQUIRED_KEYS = ("report_schema", "content_digest", "authority", "deterministic"
 GOOD_EVIDENCE = ("location_verified", "not_required")
 
 
+def _compared(report):
+    """True only when the engine really compared the pair. A refused or unsupported pair still carries a `comparison` envelope (pair null, nothing compared): the run state decides."""
+    state = ((report.get("run") or {}).get("comparison_state") or {}).get("state")
+    return state == "compared" and bool((report.get("deterministic") or {}).get("comparison"))
+
+
+def _refusal_codes(report):
+    return [str(c) for c in (((report.get("run") or {}).get("comparison_state") or {}).get("refusal_codes") or [])] or ["NOT_COMPARED"]
+
+
 def _canonical(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -48,12 +58,11 @@ def _verify_pdf_report(v, report):
           "the run grants no authority and is not a Backend record")
     docs = det.get("documents") or {}
     v.add("COMPLETENESS_DOCUMENTS", set(docs) == {"first", "second"} and all(docs[r].get("sha256") for r in docs), "both documents are identified by digest")
-    state = (report["run"].get("comparison_state") or {}).get("state")
     comp = det.get("comparison")
-    if state != "compared" or not comp:
-        v.add("COMPARISON_PERFORMED", True, "no comparison was produced (state %s)" % state)
-        for code in (report["run"].get("comparison_state") or {}).get("refusal_codes") or ["NOT_COMPARED"]:
-            v.unresolved.append({"code": "COMPARISON_" + str(code), "finding_id": "", "rule_id": ""})
+    if not _compared(report):
+        v.add("COMPARISON_PERFORMED", True, "no comparison was produced (state %s)" % (report["run"].get("comparison_state") or {}).get("state"))
+        for code in _refusal_codes(report):
+            v.unresolved.append({"code": "COMPARISON_" + code, "finding_id": "", "rule_id": ""})
         return
     v.add("COMPARISON_PERFORMED", True, "compared")
     schema = comp.get("schema") or {}
@@ -159,14 +168,14 @@ def _distinct(seq):
 def format_pdf_whatsapp(report, verification, options):
     L = LABELS[options.language]
     det, run = report["deterministic"], report["run"]
-    comp = det.get("comparison")
+    comp = det.get("comparison") if _compared(report) else None
     head = [L["title"], L["disclaimer"], L["data_synthetic"] if options.data_class == "synthetic" else L["data_authorized"], ""]
     facts = {"digest": report["content_digest"], "compared": bool(comp)}
     refs = OpaqueRefs() if options.opaque_refs else None
     optional, hidden_base = [], 0
     if not comp:
-        codes = ", ".join(_distinct(u["code"] for u in verification.unresolved)) or "NOT_COMPARED"
-        head.append(fill(L["not_compared"], codes=codes))
+        facts["refusal_codes"] = _refusal_codes(report)
+        head.append(fill(L["not_compared"], codes=", ".join(facts["refusal_codes"])))
     else:
         oa, pair = comp["overall_assessment"], comp["pair"]
         counts = oa["outcome_counts"]
@@ -190,7 +199,8 @@ def format_pdf_whatsapp(report, verification, options):
                                   b=single_line(f["sides"]["B"].get("raw_value"), 24)))
             optional, hidden_base = ([""] + lines if lines else []), max(0, len(rows) - len(lines))
     codes = _distinct(u["code"] for u in verification.unresolved)
-    head.append(fill(L["open"], n=len(verification.unresolved), codes=", ".join(codes[:4])) if verification.unresolved else L["none_open"])
+    if comp:                                      # without a comparison the line above already states why; repeating it as an "open item" would only add noise
+        head.append(fill(L["open"], n=len(verification.unresolved), codes=", ".join(codes[:4])) if verification.unresolved else L["none_open"])
     tail = [fill(L["verify"], status=L["status"][verification.status], ok=verification.passed_count, total=len(verification.checks)), fill(L["ref"], ref=report["content_digest"][:12])]
     text, _hidden = build_text(head, optional, tail, options.max_chars, more=lambda n: fill(L["more"], n=n), hidden_base=hidden_base)
     assert_no_placeholders(text)
