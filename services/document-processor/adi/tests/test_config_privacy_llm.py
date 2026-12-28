@@ -221,3 +221,38 @@ class SentinelContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Adi03ConfigTests(NoNetworkTestCase):
+    def test_new_settings_default_to_the_safe_values(self):
+        cfg = C.load_config({})
+        self.assertFalse(cfg.reflection.enabled)
+        self.assertEqual((cfg.reflection.max_iterations, cfg.llm.max_calls_per_workflow, cfg.llm.max_output_tokens, cfg.llm.temperature), (2, 8, 1024, 0.0))
+        self.assertEqual(C.execution_mode(cfg).letter, "A")
+
+    def test_all_required_settings_are_read(self):
+        cfg = C.load_config({"LLM_ENABLED": "true", "LLM_TEMPERATURE": "0.4", "LLM_MAX_OUTPUT_TOKENS": "500", "LLM_MAX_CALLS_PER_WORKFLOW": "6", "REFLECTION_ENABLED": "true",
+                             "MAX_REFLECTION_ITERATIONS": "3"})
+        self.assertEqual((cfg.llm.temperature, cfg.llm.max_output_tokens, cfg.llm.max_calls_per_workflow, cfg.reflection.max_iterations), (0.4, 500, 6, 3))
+
+    def test_each_execution_mode_follows_two_independent_switches(self):
+        cases = [({}, "A"), ({"NOTIFICATIONS_ENABLED": "true"}, "B"), ({"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true"}, "C"),
+                 ({"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true", "NOTIFICATIONS_ENABLED": "true"}, "D")]
+        for env, letter in cases:
+            self.assertEqual(C.execution_mode(C.load_config(env)).letter, letter, env)
+
+    def test_incompatible_combinations_are_refused_without_echoing_values(self):
+        for env in ({"REFLECTION_ENABLED": "true"}, {"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true", "LLM_MAX_CALLS_PER_WORKFLOW": "2"},
+                    {"MAX_REFLECTION_ITERATIONS": "0"}, {"MAX_REFLECTION_ITERATIONS": "9"}, {"LLM_TEMPERATURE": "5"}, {"LLM_MAX_OUTPUT_TOKENS": "1"}):
+            with self.assertRaises(C.ConfigError):
+                C.load_config(env)
+
+    def test_reflection_problems_list_what_is_missing(self):
+        cfg = C.load_config({"LLM_ENABLED": "true", "REFLECTION_ENABLED": "true"})
+        self.assertEqual({c for c, _ in C.reflection_problems(cfg)}, {"LLM_NO_API_KEY", "LLM_NO_MODEL"})
+        self.assertEqual({c for c, _ in C.reflection_problems(C.load_config({}))}, {"LLM_DISABLED", "REFLECTION_DISABLED"})
+
+    def test_redacted_view_reports_the_mode_and_hides_the_key(self):
+        view = C.load_config({"LLM_API_KEY": "dummy-llm-key-not-real-0003"}).redacted()
+        self.assertEqual(view["execution_mode"][0], "A")
+        self.assertNotIn("dummy-llm-key", json.dumps(view))

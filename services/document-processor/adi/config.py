@@ -1,4 +1,4 @@
-"""Environment-driven configuration for ADI-01/02.
+"""Environment-driven configuration for ADI-01/02/03.
 
 Rules:
   * Everything is read from an explicit mapping (default `os.environ`). A real `.env` file is never read implicitly; the CLI can load one the operator names (`--env-file`).
@@ -75,6 +75,17 @@ class LLMConfig:
     model: str = ""                      # deliberately no default: model selection is evaluated separately
     timeout_seconds: float = 30.0
     max_retries: int = 2
+    temperature: float = 0.0             # deterministic as far as the provider allows; the report never depends on it for any number
+    max_output_tokens: int = 1024
+    max_calls_per_workflow: int = 8      # hard cap on provider requests for one reflection run (retries count as requests)
+    input_cost_per_mtok: float = 0.0     # optional price per million tokens, only used to ESTIMATE cost; 0 = cost not estimated (nothing is hardcoded)
+    output_cost_per_mtok: float = 0.0
+
+
+@dataclass(frozen=True)
+class ReflectionConfig:
+    enabled: bool = False
+    max_iterations: int = 2              # critique -> revise rounds after the initial draft
 
 
 @dataclass(frozen=True)
@@ -95,19 +106,63 @@ class AdiConfig:
     llm: LLMConfig
     notifications: NotificationConfig
     state_dir: Path
+    reflection: ReflectionConfig = field(default_factory=ReflectionConfig)
 
     def redacted(self):
         """What `python -m adi config` prints. Credentials appear only as set/unset; numbers are masked."""
         n, m = self.notifications, self.llm
         return {
             "llm": {"enabled": m.enabled, "provider": m.provider, "api_key": "set" if m.api_key else "unset", "model": m.model or "(not set)",
-                    "timeout_seconds": m.timeout_seconds, "max_retries": m.max_retries},
+                    "timeout_seconds": m.timeout_seconds, "max_retries": m.max_retries, "temperature": m.temperature,
+                    "max_output_tokens": m.max_output_tokens, "max_calls_per_workflow": m.max_calls_per_workflow,
+                    "cost_estimate": "configured" if (m.input_cost_per_mtok or m.output_cost_per_mtok) else "not configured"},
+            "reflection": {"enabled": self.reflection.enabled, "max_iterations": self.reflection.max_iterations},
+            "execution_mode": execution_mode(self).describe(),
             "notifications": {"enabled": n.enabled, "provider": n.provider, "dry_run": n.dry_run, "require_approval": n.require_approval,
                               "twilio_account_sid": "set" if n.twilio_account_sid else "unset", "twilio_auth_token": "set" if n.twilio_auth_token else "unset",
                               "whatsapp_from": mask_number(n.whatsapp_from) if n.whatsapp_from else "(not set)",
                               "whatsapp_to": mask_number(n.whatsapp_to) if n.whatsapp_to else "(not set)"},
             "state_dir": str(self.state_dir),
         }
+
+
+MODE_NAMES = {"A": "deterministic processing only", "B": "deterministic processing with notification, no LLM",
+              "C": "LLM-assisted reflection, no notification", "D": "LLM-assisted reflection with optional authorised notification"}
+MIN_CALLS_FOR_ONE_ROUND = 3              # initial draft + one critique + one revision
+
+
+@dataclass(frozen=True)
+class ExecutionMode:
+    letter: str
+    llm: bool
+    notifications: bool
+
+    @property
+    def name(self):
+        return MODE_NAMES[self.letter]
+
+    def describe(self):
+        return "%s: %s" % (self.letter, self.name)
+
+
+def execution_mode(cfg):
+    """A..D from two independent switches (LLM_ENABLED, NOTIFICATIONS_ENABLED). Changing a mode is an environment change, never a code change."""
+    llm, notif = cfg.llm.enabled, cfg.notifications.enabled
+    return ExecutionMode({(False, False): "A", (False, True): "B", (True, False): "C", (True, True): "D"}[(llm, notif)], llm, notif)
+
+
+def reflection_problems(cfg):
+    """What stops `python -m adi reflect` from running a model-assisted workflow with this configuration -> [(code, explanation)]. Nothing is contacted."""
+    out, m = [], cfg.llm
+    if not m.enabled:
+        out.append(("LLM_DISABLED", "LLM_ENABLED is not true"))
+    if not cfg.reflection.enabled:
+        out.append(("REFLECTION_DISABLED", "REFLECTION_ENABLED is not true"))
+    if m.enabled and not m.api_key:
+        out.append(("LLM_NO_API_KEY", "LLM_API_KEY is not set"))
+    if m.enabled and not m.model:
+        out.append(("LLM_NO_MODEL", "LLM_MODEL is not set; no model is chosen by default"))
+    return out
 
 
 def twilio_problems(n):
@@ -150,7 +205,15 @@ def load_config(env=None):
         raise ConfigError("LLM_PROVIDER must be one of: %s" % ", ".join(LLM_PROVIDERS))
     llm = LLMConfig(enabled=_bool(env, "LLM_ENABLED", False), provider=provider, api_key=Secret(env.get("LLM_API_KEY", "").strip()),
                     model=(env.get("LLM_MODEL") or "").strip(), timeout_seconds=_num(env, "LLM_TIMEOUT_SECONDS", 30.0, 1, 300, float),
-                    max_retries=_num(env, "LLM_MAX_RETRIES", 2, 0, 5, int))
+                    max_retries=_num(env, "LLM_MAX_RETRIES", 2, 0, 5, int), temperature=_num(env, "LLM_TEMPERATURE", 0.0, 0.0, 2.0, float),
+                    max_output_tokens=_num(env, "LLM_MAX_OUTPUT_TOKENS", 1024, 64, 8192, int), max_calls_per_workflow=_num(env, "LLM_MAX_CALLS_PER_WORKFLOW", 8, 1, 50, int),
+                    input_cost_per_mtok=_num(env, "LLM_INPUT_COST_PER_MTOK", 0.0, 0.0, 1000.0, float),
+                    output_cost_per_mtok=_num(env, "LLM_OUTPUT_COST_PER_MTOK", 0.0, 0.0, 1000.0, float))
+    reflection = ReflectionConfig(enabled=_bool(env, "REFLECTION_ENABLED", False), max_iterations=_num(env, "MAX_REFLECTION_ITERATIONS", 2, 1, 5, int))
+    if reflection.enabled and not llm.enabled:
+        raise ConfigError("REFLECTION_ENABLED=true needs LLM_ENABLED=true (reflection is a model-assisted step); set both or neither")
+    if reflection.enabled and llm.max_calls_per_workflow < MIN_CALLS_FOR_ONE_ROUND:
+        raise ConfigError("LLM_MAX_CALLS_PER_WORKFLOW must be at least %d when reflection is enabled (initial draft, critique and revision)" % MIN_CALLS_FOR_ONE_ROUND)
     nprov = (env.get("NOTIFICATION_PROVIDER") or "dry_run").strip().lower()
     if nprov not in NOTIFICATION_PROVIDERS:
         raise ConfigError("NOTIFICATION_PROVIDER must be one of: %s" % ", ".join(NOTIFICATION_PROVIDERS))
@@ -159,10 +222,11 @@ def load_config(env=None):
                                require_approval=_bool(env, "NOTIFICATION_REQUIRE_APPROVAL", True),
                                twilio_account_sid=Secret(env.get("TWILIO_ACCOUNT_SID", "").strip()), twilio_auth_token=Secret(env.get("TWILIO_AUTH_TOKEN", "").strip()),
                                whatsapp_from=normalize_whatsapp(wa_from) if wa_from else "", whatsapp_to=normalize_whatsapp(wa_to) if wa_to else "")
-    return AdiConfig(llm=llm, notifications=notif, state_dir=default_state_dir(env))
+    return AdiConfig(llm=llm, notifications=notif, state_dir=default_state_dir(env), reflection=reflection)
 
 
-KNOWN_KEYS = frozenset({"LLM_ENABLED", "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN",
+KNOWN_KEYS = frozenset({"LLM_ENABLED", "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES", "LLM_TEMPERATURE", "LLM_MAX_OUTPUT_TOKENS",
+                        "LLM_MAX_CALLS_PER_WORKFLOW", "LLM_INPUT_COST_PER_MTOK", "LLM_OUTPUT_COST_PER_MTOK", "REFLECTION_ENABLED", "MAX_REFLECTION_ITERATIONS", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN",
                         "TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_TO", "NOTIFICATIONS_ENABLED", "NOTIFICATION_PROVIDER", "NOTIFICATION_DRY_RUN", "NOTIFICATION_REQUIRE_APPROVAL",
                         "GLOBIQ_ADI_STATE_DIR"})
 
