@@ -8,6 +8,7 @@ Wording rule: everything here is a RECORDED difference between two workbooks. It
 """
 import json
 import re
+from dataclasses import dataclass
 from decimal import Decimal
 
 from ..privacy import OpaqueRefs, single_line
@@ -22,6 +23,26 @@ FINANCIAL_RULES = ("XR-AMT-PO", "XR-AMT-RECEIVED", "XR-AMT-OUTSTANDING")
 OPEN_STATUSES = ("AMBIGUOUS", "NOT_COMPARABLE", "REQUIRES_REVIEW")
 FINDING_ID_RE = re.compile(r"^XF-(\d{4,6})$")
 CATEGORY_ORDER = ("FINANCIAL_DIFFERENCE", "QUANTITY_MISMATCH", "OUTSTANDING_DIFFERENCE", "MISSING_ITEM", "DUPLICATE_ITEM", "RETURN_EXCEPTION", "CALCULATION_CHECK", "DATA_QUALITY")
+
+
+@dataclass(frozen=True)
+class ManualFigure:
+    """A figure a person reported by hand (for example from a manual calculation), to be COMPARED with the system's gross difference for one amount rule. It never changes a
+    system figure: a difference is stated as unresolved, in the report, until a person resolves it."""
+    rule_id: str
+    amount: Decimal
+
+
+def manual_comparison(result, manual):
+    """-> dict with the exact comparison, or None when the figure cannot be compared (no such compared field, or no single declared currency)."""
+    fs = result["financial_summary"]
+    if fs["state"] != "SHOWN":
+        return None
+    for x in fs.get("fields", []):
+        if x["rule_id"] == manual.rule_id and x.get("compared"):
+            gross = dec(x["positive_total"]) + abs(dec(x["negative_total"]))
+            return {"rule_id": x["rule_id"], "currency": fs.get("currency"), "system": gross, "manual": manual.amount, "difference": manual.amount - gross, "agrees": manual.amount == gross}
+    return None
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ verification
@@ -165,6 +186,8 @@ LABELS = {
         "amounts_head": "*Recorded amount differences* (B - A, {{ccy}})",
         "amount": "- {{label}}: {{pos}} ({{pos_n}}) / {{neg}} ({{neg_n}}); gross {{gross}}",
         "not_compared": "- Not compared: {{labels}}",
+        "manual_agrees": "*Manual figure* ({{label}}): {{manual}} {{ccy}} agrees with the system figure.",
+        "manual_differs": "*Manual figure* ({{label}}): {{manual}} {{ccy}} vs system {{system}} {{ccy}}; difference {{diff}} {{ccy}} UNRESOLVED. The system figure is unchanged.",
         "withheld": "*Amounts withheld*: {{reason}}",
         "withheld_unresolved": "no single declared currency", "withheld_differ": "the two workbooks declare different currencies",
         "nonloss": "Recorded differences between the two workbooks, not confirmed shortages or losses. Positive and negative are not netted.",
@@ -191,6 +214,8 @@ LABELS = {
         "amounts_head": "*فروقات المبالغ المسجّلة* (B - A، {{ccy}})",
         "amount": "- {{label}}: {{pos}} ({{pos_n}}) / {{neg}} ({{neg_n}}) ؛ الإجمالي المطلق {{gross}}",
         "not_compared": "- لم تتم مقارنته: {{labels}}",
+        "manual_agrees": "*الرقم اليدوي* ({{label}}): {{manual}} {{ccy}} يطابق رقم النظام.",
+        "manual_differs": "*الرقم اليدوي* ({{label}}): {{manual}} {{ccy}} مقابل رقم النظام {{system}} {{ccy}}؛ الفرق {{diff}} {{ccy}} غير محسوم. رقم النظام لم يتغير.",
         "withheld": "*تم حجب المبالغ*: {{reason}}",
         "withheld_unresolved": "لا توجد عملة واحدة معلنة", "withheld_differ": "الملفان يعلنان عملتين مختلفتين",
         "nonloss": "فروقات مسجّلة بين الملفين وليست نقصًا مؤكدًا أو خسائر مؤكدة. لا يتم جمع الفروقات الموجبة والسالبة معًا.",
@@ -249,7 +274,7 @@ def _finding_line(f, L, opts, refs, ccy):
     return fill(L["line_plain"], id=f["finding_id"], cat=cat, item=item, status=f["status"])
 
 
-def excel_layout(result, verification, options):
+def excel_layout(result, verification, options, manual=None):
     """-> (Layout, facts, refs): every statement of the report as an identified segment. `format_excel_whatsapp` renders it in the canonical order."""
     L = LABELS[options.language]
     facts = excel_facts(result, verification)
@@ -278,6 +303,12 @@ def excel_layout(result, verification, options):
         skipped = [L["field"][x["rule_id"]] for x in facts["fields"] if not x["compared"]]
         if skipped:
             segs.append(Segment("not_compared", (fill(L["not_compared"], labels=("، " if options.language == "ar" else ", ").join(skipped)),)))
+        cmp_ = manual_comparison(result, manual) if manual else None
+        if cmp_:
+            ccy_ = cmp_["currency"]
+            args = dict(label=L["field"][cmp_["rule_id"]], manual=fmt_amount(cmp_["manual"], ccy_), ccy=ccy_)
+            segs.append(Segment("manual_figure", (fill(L["manual_agrees"], **args) if cmp_["agrees"] else
+                                                  fill(L["manual_differs"], system=fmt_amount(cmp_["system"], ccy_), diff=fmt_amount(cmp_["difference"], ccy_, True), **args),)))
     else:
         segs.append(Segment("amounts_withheld", (fill(L["withheld"], reason=L["withheld_differ"] if facts["financial_reason"] == "CURRENCIES_DIFFER" else L["withheld_unresolved"]),)))
     segs.append(Segment("non_loss_notice", (L["nonloss"],)))
@@ -292,21 +323,27 @@ def excel_layout(result, verification, options):
     return Layout(frame, segs, pool, hidden_base, tail, lambda n: fill(L["more"], n=n), options.max_chars), facts, refs
 
 
-def format_excel_whatsapp(result, verification, options):
-    layout, facts, refs = excel_layout(result, verification, options)
+def format_excel_whatsapp(result, verification, options, manual=None):
+    layout, facts, refs = excel_layout(result, verification, options, manual)
     text, _hidden = layout.compose()
     assert_no_placeholders(text)
     return text, facts, refs
 
 
-def excel_report(result, options=None, blobs=None):
-    """Existing agent result -> deterministic verification -> report. Raises ReportRefused when verification fails."""
+def excel_report(result, options=None, blobs=None, manual=None):
+    """Existing agent result -> deterministic verification -> report. Raises ReportRefused when verification fails.
+    `manual` (ManualFigure) adds a comparison with a hand-reported figure: an unresolved difference is listed as an open item and stated in the report; the system figure is never changed."""
     options = options or ReportOptions()
     verification = verify_excel_result(result, blobs)
+    if manual is not None and verification.status != STATUS_FAIL:
+        cmp_ = manual_comparison(result, manual)
+        verification.add("MANUAL_FIGURE_COMPARABLE", cmp_ is not None, "the manual figure names an amount rule that was compared, in one declared currency")
+        if cmp_ and not cmp_["agrees"]:
+            verification.unresolved.append({"code": "MANUAL_FIGURE_DIFFERENCE", "finding_id": "", "rule_id": manual.rule_id})
     if verification.status == STATUS_FAIL:
         raise ReportRefused(verification)
     try:
-        layout, facts, refs = excel_layout(result, verification, options)
+        layout, facts, refs = excel_layout(result, verification, options, manual)
         text, _hidden = layout.compose()
         assert_no_placeholders(text)
     except MALFORMED as exc:                    # verified, yet a field the formatter needs is unreadable: refuse rather than send a partial report
