@@ -60,6 +60,8 @@ class ValidationTests(unittest.TestCase):
             return self.errors(with_claim(self.base, "notes", {"claim_type": "TEXT", "text": text}))
         self.assertIn("NUMERIC_TEXT", t("The total is 53 KWD."))
         self.assertIn("NUMERIC_TEXT", t("المجموع ٥٣ دينار"))
+        for words in ("The total is fifty-three KWD.", "The total is one more than the system figure.", "المجموع ثلاثة وخمسون", "about a hundred"):
+            self.assertIn("NUMERIC_TEXT", t(words), words)
         self.assertIn("UNKNOWN_PLACEHOLDER", t("The total is {{invented_total}}."))
         self.assertIn("UNKNOWN_PLACEHOLDER", t("The total is {{ amount_po_positive }} and {{broken."))
         self.assertIn("TEXT_LENGTH", t("x" * 200))

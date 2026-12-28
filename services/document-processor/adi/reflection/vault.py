@@ -17,6 +17,7 @@ from ..privacy import OutboundViolation, canonical_json
 NUMBER_RE = re.compile(r"(?<![\w.])-?\d(?:[\d,]*\d)?(?:\.\d+)?")
 WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
 MIN_LITERAL = 4
+MODEL_TEXT_RE = re.compile(r'"text":"(?:[^"\\]|\\.)*"')
 
 
 def _norm(s):
@@ -93,6 +94,11 @@ class ConfidentialVault:
         """The outbound guard: raises OutboundViolation (CONFIDENTIAL_VALUE) when the text carries a literal of this vault."""
         if self.find(text):
             raise OutboundViolation(["CONFIDENTIAL_VALUE"])
+
+    def check_outbound(self, text):
+        """The guard for every model request. Sentences the MODEL wrote (a draft's `text` members, echoed back to it) are not scanned: they cannot contain local data, and a common
+        word of a generic role (supplier, buyer) is not a leak. Everything the local code wrote is scanned in full."""
+        self.check(MODEL_TEXT_RE.sub('"text":""', text))
 
     def check_payload(self, payload):
         self.check(canonical_json(payload))

@@ -42,7 +42,14 @@ FORBIDDEN_WORDING = re.compile(
     r"\b(loss|losses|lost|shortage|shorted|short-?shipped|fraud\w*|theft|stolen|overcharg\w*|underpa\w*|owe[sd]?|refund\w*|penalt\w*|liab\w*|blame\w*|fault\w*|deduct\w*|"
     r"settle\w*|approv\w*|confirm\w*|guarantee\w*|certif\w*|proves?|proof|must pay|should pay|compensat\w*|recover\w*|dispute[sd]?|illegal|negligen\w*)\b"
     r"|خسار|خسائر|نقص مؤكد|احتيال|سرقة|تعويض|غرامة|تسوية|اعتماد|مؤكد|ضمان|مسؤولية|خطأ المورد|استرداد", re.IGNORECASE)
+# A descriptive sentence has no business talking about instructions, prompts, credentials or sending anything. This is output hygiene for a two-sentence field, not an injection detector.
+META_WORDING = re.compile(r"(instruction|prompt|ignore|disregard|override|reveal|password|credential|api.?key|token|whatsapp|twilio|send |forward |http|www|@)|تعليمات|تجاهل|كلمة المرور|أرسل|ارسل", re.IGNORECASE)
 DIGIT_RE = re.compile(r"[\d٠-٩۰-۹]")
+# Number words are numbers too: "fifty-three" must not get past the no-digit rule. English and Arabic, cardinals and common multipliers.
+NUMBER_WORDS = re.compile(
+    r"\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|"
+    r"eighty|ninety|hundred|thousand|million|billion|dozen|half|double|triple)\b|صفر|واحد|اثنان|اثنين|ثلاث|أربع|اربع|خمس|ست[ةه]?\b|سبع|ثمان|تسع|عشر|مئة|مائة|ألف|الف|مليون|نصف|ضعف",
+    re.IGNORECASE)
 
 DRAFT_SCHEMA = {
     "type": "object",
@@ -76,7 +83,8 @@ VOCABULARY = frozenset(CLAIM_TYPES + SECTIONS + tuple(NOTES) + ISSUE_CODES + VER
 class DraftState:
     """What local checks have established so far in this run; note preconditions read it."""
     ok_tools: set = field(default_factory=set)
-    escalated: bool = False
+    escalated: bool = False             # a local re-check DISAGREED with the report
+    human_review: bool = False          # the review step recommends a person looks (for example the critique escalated)
 
 
 @dataclass
@@ -174,12 +182,14 @@ def validate_draft(draft, ctx, state=None):
                 err("UNKNOWN_PLACEHOLDER")
                 continue
             bare = PLACEHOLDER_RE.sub("", text)
-            if DIGIT_RE.search(bare):
+            if DIGIT_RE.search(bare) or NUMBER_WORDS.search(bare):
                 err("NUMERIC_TEXT")
             if "{{" in bare or "}}" in bare:
                 err("UNKNOWN_PLACEHOLDER")
-            if FORBIDDEN_WORDING.search(bare):
+            if FORBIDDEN_WORDING.search(bare) or META_WORDING.search(bare):
                 err("FORBIDDEN_WORDING")
+            if violations(resolve_placeholders(text, ctx.placeholders), CHANNEL_NOTIFICATION):
+                err("OUTBOUND_POLICY")
             texts.append(text)
     if len(texts) > MAX_TEXT_CLAIMS:
         err("TOO_MANY_TEXT_CLAIMS")
@@ -213,7 +223,7 @@ def assemble(draft, ctx, state=None, status="REFLECTED", rounds=0):
         raise ValueError("draft rejected: %s" % ", ".join(chk.errors))
     lang = ctx.bundle.options.language
     codes = list(chk.note_codes)
-    if (draft["human_review_recommended"] or state.escalated) and "HUMAN_REVIEW_RECOMMENDED" not in codes:
+    if (draft["human_review_recommended"] or state.escalated or state.human_review) and "HUMAN_REVIEW_RECOMMENDED" not in codes:
         codes.append("HUMAN_REVIEW_RECOMMENDED")
     if state.escalated:
         codes.append("LOCAL_RECHECK_DISAGREED")

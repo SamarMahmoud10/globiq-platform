@@ -121,3 +121,28 @@ class HttpError(Exception):
     def __init__(self, code, msg="provider said no"):
         super().__init__(msg)
         self.code = code
+
+
+class ScriptedLLM:
+    """An LLMAdapter with scripted answers per step, for workflow-logic tests. `script` maps a request task to a list of answers consumed in order; the last one repeats.
+    An answer is a dict (the parsed JSON), a list of (tool name, args) for the tool step, an Exception (raised) or a callable(request) returning one of these. Requests are recorded."""
+    name = "scripted"
+
+    def __init__(self, script):
+        import json as _json
+        self._json = _json
+        self.script, self.requests = {k: list(v) for k, v in script.items()}, []
+
+    def generate(self, request):
+        from adi.llm import LLMResponse, ToolCall, Usage
+        self.requests.append(request)
+        queue = self.script[request.task]
+        item = queue.pop(0) if len(queue) > 1 else queue[0]
+        if callable(item):
+            item = item(request)
+        if isinstance(item, Exception):
+            raise item
+        usage = Usage(10, 5, 15)
+        if isinstance(item, list):
+            return LLMResponse("", "scripted-model", self.name, usage, None, tuple(ToolCall(n, a) for n, a in item))
+        return LLMResponse(self._json.dumps(item), "scripted-model", self.name, usage, item, ())

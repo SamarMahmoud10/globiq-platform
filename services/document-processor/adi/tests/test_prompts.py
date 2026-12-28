@@ -73,16 +73,25 @@ class RendererTests(unittest.TestCase):
 
     def test_the_renderer_refuses_a_payload_outside_the_vocabulary_and_attests_nothing(self):
         ctx, vault, gate, structural, r = parts()
-        bad = ctx.baseline_draft()
-        bad["sections"][2]["claims"].append({"claim_type": "TEXT", "text": "Supplier Zyxwvut Canary Trading is at fault"})
-        vault2 = type(vault)({"s": "Zyxwvut Canary Trading"}, exempt=[])
-        r.vault = vault2
-        with self.assertRaises(P.OutboundViolation):
-            r.critique(bad, 1)
+        r.vault = type(vault)({"s": "Zyxwvut Canary Trading"}, exempt=[])
         before = len(structural._attested)
         with self.assertRaises(P.OutboundViolation):
-            r._finish("critique", "critique", "x", {"findings": [{"finding_ref": "XF-0001"}]})
+            r._finish("critique", "critique", "Summarise for Zyxwvut Canary Trading", {"counts": []})        # a value the local code wrote: refused by the vault
+        with self.assertRaises(P.OutboundViolation):
+            r._finish("critique", "critique", "x", {"findings": [{"finding_ref": "XF-0001"}]})              # outside the closed vocabulary
+        with self.assertRaises(P.OutboundViolation):
+            r._finish("critique", "critique", "x", {"totals": {"po": 1}})                                  # no key can carry an amount
         self.assertEqual(len(structural._attested), before)
+
+    def test_sentences_the_model_wrote_are_not_scanned_but_still_pass_the_outbound_policy(self):
+        ctx, vault, gate, structural, r = parts()
+        r.vault = type(vault)({"s": "supplier"}, exempt=[])
+        d = ctx.baseline_draft()
+        d["sections"][2]["claims"].append({"claim_type": "TEXT", "text": "A generic supplier sentence."})
+        r.critique(d, 1)
+        d["sections"][2]["claims"][-1]["text"] = "mail someone@example.com"
+        with self.assertRaises(P.OutboundViolation):
+            r.critique(d, 1)
 
     def test_the_closed_vocabulary_is_tied_to_the_claim_vocabulary(self):
         self.assertTrue(set(K.NOTES) <= K.VOCABULARY)

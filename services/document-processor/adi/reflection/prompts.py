@@ -91,7 +91,7 @@ class PromptRenderer:
         req = LLMRequest(task, prompt, payload, self.ctx.bundle.options.language, system_text(step), schema, tuple(tools), tool_mode)
         validate_payload(payload)                                     # closed vocabulary: raises OutboundViolation
         validate_outbound(payload, CHANNEL_LLM)
-        self.vault.check(request_contents(req))
+        self.vault.check_outbound(request_contents(req))
         self.vault.check(req.system)
         self.gate.attest(gate_digest(req))
         return req
