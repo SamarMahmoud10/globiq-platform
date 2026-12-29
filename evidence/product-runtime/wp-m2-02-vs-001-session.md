@@ -14,6 +14,12 @@ Branch `feat/vs-001-authenticated-workspace`, on the contract baseline `26fda9b`
 | `wp_m2_02/run.py`: 18 identity cases, 6 account cases, migration 0018 proof | product suite, **hosted CI only** | **NOT RUN** |
 | Every other suite in `backend-harness.yml` that signs in | product suite, **hosted CI only** | **NOT RUN** |
 
+`backend-harness.yml` starts for a pull request, for a push to `main`, or by hand. A push of this branch alone starts nothing. The hosted results need a Draft PR or a manual run on the final head.
+
+The edited suites were loaded here without running a case. 24 of 30 runners load with their cases. The other 6 (`wp_m3_08`, `wp_m3_09`, `wp_m3_10`, `wp_m3_12`, `wp_m4_01`, `wp_s09_03`) could not be loaded this way, with the same import error on the baseline `26fda9b`.
+
+The commits `eb6d0ec` and `ff5840f` belong together: between them, the old routes call services that no longer exist.
+
 A local developer check is not product evidence. On this machine the product runners stop with `BLOCKED_ENV` by design, and that gate was not bypassed.
 
 Suites that must pass in hosted CI before a merge, because this change edits their sign-in or their migration proof: `wp_m2_02` to `wp_m2_06`, `wp_m3_01` to `wp_m3_12` (with `o22`, `s2`), `wp_m4_01`, `wp_m4_02`, `wp_m4_03`, `wp_m4_06`, `wp_m5_01` to `wp_m5_04`, `wp_m5_06` and `wp_s09_03`. They now enroll synthetic addresses through `wp_m2_02/sign_in_fixture.py`. Before a reversal past 0018 they remove those synthetic credentials, so each older guard is still the one that is proven.
