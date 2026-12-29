@@ -72,7 +72,13 @@ If `initdb` is not on the path, set `GLOBIQ_LOCAL_PG_BIN` first, for example to 
 
 Two things here exist only for this local server. The product has no rule that restricts a member, so the script installs one for `dina`. No product command gives a second Admin Grant or removes a role, so the script writes that row for `ahmed`. For the 503 and 500 answers use the published examples in `packages/contracts/vs-001/examples/http/responses.json`: the script has no switch for an outage.
 
-To watch a change, sign in as `huda` and call the membership commands: `POST /membership/organizations/<organization id>/members/<membership id>/role/` with `{"revision": 1, "role": "REVIEWER"}`, or `/status/` with `{"revision": 1, "status": "SUSPENDED"}`. The next context read of that person shows it. These routes need `X-CSRFToken`, and keep their own `{"detail"}` refusals. They now answer 401 when the session ends while the command waits, where they answered 404 before.
+To watch a change of role or status:
+
+1. Sign in as `laila` in one browser profile and read `/auth/context/`. Note `organization.id`, `membership.id` and `membership.revision`. No route lists the members of a company.
+2. Sign in as `huda` in a second profile. Send `POST /membership/organizations/<organization.id>/members/<membership.id>/role/` with `X-CSRFToken` and `{"revision": <the revision you read>, "role": "REVIEWER"}`. For a suspension send `{"revision": <...>, "status": "SUSPENDED"}` to `/status/` instead.
+3. Read the context as `laila` again. The role is new and the revision is one higher. After a suspension the answer is `NO_ACTIVE_MEMBERSHIP`.
+
+An old revision gets 409. The `/membership` routes are not part of the VS-001 contract and keep their own `{"detail"}` refusals. They now answer 401 when the session ends while the command waits, where they answered 404 before. From a browser they need their own proxy entry: repeat the `/auth` entry below for `/membership`, on your machine only. `--reset` brings the seeded state back.
 
 `--session-seconds 60` gives a short session to test its end. `--reset` starts again with an empty database. That also clears the attempt limits.
 

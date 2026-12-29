@@ -19,7 +19,7 @@ Python 3.13.2, Django 5.2.19, PostgreSQL 17 on Windows, 2026-12-29.
 | --- | --- | --- |
 | `python -m unittest discover -s tests/integration/vs001_session` | Contract, no database | 30 passed. 10 of the 11 published context answers match exactly. The 11th is a 403 without a binding, which this server never sends |
 | `python tests/integration/vs001_session/developer_postgres.py` | Local developer check, private temporary cluster | 383 HTTP checks, 22 membership and context exercises, 36 account and migration checks passed |
-| Nine deliberate defects in a copy of the code | Local developer check | Each one made an exercise fail |
+| `python tests/integration/vs001_session/deliberate_defects.py` | Local developer check, copies of the code | 9 of 9 deliberate defects noticed |
 | Seed on a database of `6a099dc`, then a restart | Local developer check | 383 HTTP checks passed both times |
 | Seven repository checks and the reference harness | Reference only | Passed. One symlink test was skipped: this Windows account cannot create symlinks |
 | Load, without running, of 28 hosted runners and their cases | Local developer check | 22 load. Six stop on the import order of the probe, the same six as in increment 1; the audit loaded them with their own paths |
@@ -27,23 +27,27 @@ Python 3.13.2, Django 5.2.19, PostgreSQL 17 on Windows, 2026-12-29.
 
 The 22 exercises are in `tests/integration/vs001_session/membership_effects.py`. The hosted suite runs the same file. Locally they ran under a role with a copy of the hosted runtime rights, not as the owner of the tables.
 
-The nine defects: no check after the effect; checks only before the wait; the transaction clock for sessions; the transaction clock for audit times; 404 for an ended session; another membership accepted under the lock; an outage reported as no membership; a revoked grant counted; the first of two memberships chosen.
+The nine defects are listed in that script: no check after the effect; checks only before the wait; the transaction clock for sessions; the transaction clock for audit times; 404 for an ended session; another membership accepted under the lock; an outage reported as no membership; a revoked grant counted; the first of two memberships chosen.
 
 ## Effect time: ET-01 to ET-06
 
-Each row ran for all six commands, with a wait that `pg_blocking_pids` confirmed. "Zero" means that all six membership tables were unchanged.
+Unless the row says otherwise, it ran for all six commands (create an organization, invite, accept, change a role, suspend, remove), and `pg_blocking_pids` confirmed the wait. "Zero" means that the command changed none of the six membership tables.
 
 | Check | Local result |
 | --- | --- |
 | ET-01 expiry during the last wait | 401, zero |
 | ET-02 revocation first, and sign-out first | 401, zero |
-| ET-03 account lock first | 401, zero |
+| ET-03 account lock first (note 1) | 401, zero |
 | ET-04 write first, then revocation or sign-out | one effect and one audit event stay; the next attempt after the revocation gets 401 |
-| ET-05 write first, then account lock | the same |
-| ET-06 failure at commit, after the audit event | 503, zero; a retry then succeeds once |
+| ET-05 write first, then account lock (note 1) | the same |
+| ET-06 failure at commit, after the audit event (note 2) | 503, zero; a retry then succeeds once |
 | Expiry during a wait of the audit insert | 401, zero |
-| Commit done, answer lost | 503; the effect stays; a retry adds nothing |
-| Admin Grant revoked during the wait (five commands) | 404, zero |
+| Commit done, answer lost (note 2) | 503; the effect stays; a retry adds nothing |
+| Admin Grant revoked during the wait (note 3) | 404, zero |
+
+1. The test holds the real account lock and writes the lock and the revocation as the owner of the tables. It does not call the product command that locks an account.
+2. No lock wait takes part. A temporary database trigger refuses the commit, or the test drops the answer of a commit that succeeded.
+3. Five commands: creating an organization needs no Admin Grant. The revocation is written by the owner of the tables; see gate 4.
 
 **Receipts: not applicable to these commands.** They write an effect and an audit event, and have no idempotency receipt. No receipt contract covers them, and adding one is GO 2 work. The receipt column of ET-01 to ET-06 is therefore not proven here.
 
