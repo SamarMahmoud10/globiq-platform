@@ -107,6 +107,31 @@ def main(state=ROOT / ".devenv/identity-server-vs001", port=None):
           "a fresh binding for the same person")
     third = first.session()[2]
 
+    # The workspace of each synthetic person, as the seed declares it. The same binding as the session read.
+    shapes = set()
+    for number, (email, expected) in enumerate(accounts["contexts"].items(), 20):
+        person = browser(number)
+        check(person.login(email, password)[0] == 204, f"sign-in of {email}")
+        hint = "" if number % 2 else "?organization_id=7f000000-0000-4000-8000-000000000001&adminGrant=true"
+        status, body, headers, cookies = person.send("GET", f"/auth/context/{hint}", None, [("X-Role", "REVIEWER")])
+        check(status == expected["status"] and not cookies, f"context of {email}: {status}")
+        check(headers.get_all("X-Globiq-Session-Binding") == [person.session()[2]], f"context binding of {email}")
+        if status == 403:
+            check(body == {"error": {"code": "CONTEXT_ACCESS_DENIED",
+                                     "message": "Access to the requested context is denied."}}, "restricted member")
+        elif expected["organization"] is None:
+            shapes.add(json.dumps(body))
+        else:
+            found = {"status": 200, "organization": body["organization"]["name"],
+                     **{key: body["membership"][key] for key in ("operationalRole", "adminGrant", "revision")}}
+            check(found == expected and body["status"] == body["membership"]["status"] == "ACTIVE",
+                  f"workspace of {email}: {found}")
+    check(shapes == {'{"status": "NO_ACTIVE_MEMBERSHIP", "organization": null, "membership": null}'},
+          "missing, suspended and removed look the same")
+    status, body, headers, _ = browser(40).send("GET", "/auth/context/")
+    check((status, body["error"]["code"], headers.get("X-Globiq-Session-Binding"))
+          == (401, "AUTHENTICATION_REQUIRED", None), "context without a session")
+
     # Sign-out: the order of the checks, then exactly one revocation.
     check(first.logout(third, headers=old_token) == (403, "CSRF_REJECTED"), "a token from before a sign-in")
     for wrong in ((), ("",), (third, third), (f"{third}, {third}",), (third[:-1],), (third + "=",)):

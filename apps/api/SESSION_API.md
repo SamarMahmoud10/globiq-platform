@@ -1,6 +1,6 @@
-# Session API for the web app (VS-001, increment 1)
+# Session and context API for the web app (VS-001, increments 1 and 3)
 
-How to call the four session routes that exist today and how to run them on your machine. The contract is [`packages/contracts/vs-001`](../../packages/contracts/vs-001/README.md) (IC-EP01-SESSION v3.1.0). If this page and the contract differ, the contract wins. `GET /auth/context/` is **not built yet**; it is increment 3.
+How to call the five `/auth/` routes and how to run them on your machine. The contract is [`packages/contracts/vs-001`](../../packages/contracts/vs-001/README.md) (IC-EP01-SESSION v3.1.0 and IC-EP03-CONTEXT v1.1.0). If this page and the contract differ, the contract wins.
 
 ## Routes
 
@@ -9,6 +9,7 @@ How to call the four session routes that exist today and how to run them on your
 | `GET /auth/csrf/` | nothing | 200 `{"csrfToken"}`, CSRF cookie | 500, 503 |
 | `POST /auth/login/` | `X-CSRFToken`, JSON with exactly `email` and `password` | 204, no body, session and CSRF cookies | 400, 401, 403, 429 with `Retry-After`, 500, 503 |
 | `GET /auth/session/` | nothing | 200 `{"userId"}` and `X-Globiq-Session-Binding` | 401, 500, 503 |
+| `GET /auth/context/` | nothing | 200 `ACTIVE` or `NO_ACTIVE_MEMBERSHIP`, and `X-Globiq-Session-Binding` | 401, 403 with the binding, 500, 503 |
 | `POST /auth/logout/` | `X-CSRFToken`, `X-Globiq-Expected-Session-Binding`, no body, no query | 204, no body, **no cookie change** | 400, 401, 403, 412, 500, 503 |
 
 Every refusal is `{"error": {"code", "message"}}`. Branch on `code`, never on `message`.
@@ -22,6 +23,27 @@ What the client must do:
 * The cookies are HttpOnly and `__Host-`, so scripts cannot read them and they work over HTTPS only.
 * Remove outer ASCII spaces from the typed email before sending it. The server refuses them with 400. Never change the password.
 * `Retry-After` is a whole number of seconds. A session lasts at most one hour, and no request extends it.
+
+### The organization context
+
+```json
+{"status": "ACTIVE", "organization": {"id": "<uuid>", "name": "Nile Trade"},
+ "membership": {"id": "<uuid>", "status": "ACTIVE", "operationalRole": "REVIEWER", "adminGrant": false, "revision": 2}}
+{"status": "NO_ACTIVE_MEMBERSHIP", "organization": null, "membership": null}
+```
+
+| Answer | What the client does |
+| --- | --- |
+| 200 `ACTIVE` | Opens the workspace shell only if the binding equals the one of the current `GET /auth/session/` answer. The context authorizes nothing: every private request is still decided on its own. |
+| 200 `NO_ACTIVE_MEMBERSHIP` | Shows the no-workspace state and keeps the session. A missing, suspended and removed membership are the same bytes. Do not guess which one it is. |
+| 401 `AUTHENTICATION_REQUIRED` | Clears private state and reads `GET /auth/session/` once. Only a 401 from there leads to sign-in. |
+| 403 `CONTEXT_ACCESS_DENIED` | Shows the restricted state, if the binding matches. |
+| 503 `CONTEXT_UNAVAILABLE` or `CONTEXT_INCONSISTENT`, 500 | Shows that the context is unavailable. Never shows "no workspace", and never signs out. |
+
+* `operationalRole` is `VIEWER`, `CONTRIBUTOR`, `REVIEWER` or `null`. `adminGrant` is a separate boolean. Neither follows from the other, and there is no `ADMIN` role.
+* `revision` belongs to one `membership.id`. Do not compare revisions of two memberships.
+* An organization, role or user in the address or a header is ignored. It selects nothing and causes no error.
+* Do not store the answer. Clear it when the session or its binding changes, and drop an answer that belongs to an earlier one.
 
 The contract does not describe a method that a route does not support: the answer is 405 with the framework's `{"detail"}` body.
 
@@ -37,8 +59,20 @@ If `initdb` is not on the path, set `GLOBIQ_LOCAL_PG_BIN` first, for example to 
 
 | Account | Use |
 | --- | --- |
-| `sara@example.test`, `omar@example.test` | can sign in; use both to test a change of person |
+| `sara@example.test` | Nile Trade, `REVIEWER`, no Admin Grant, revision 2 |
+| `laila@example.test` | Nile Trade, `VIEWER` |
+| `omar@example.test` | Delta Foods, `CONTRIBUTOR`. With `sara`: a change of person and of company |
+| `ahmed@example.test` | Nile Trade, Admin Grant and no role |
+| `huda@`, `karim@example.test` | founders of Nile Trade and Delta Foods: `CONTRIBUTOR` and Admin Grant |
+| `nour@`, `samir@`, `rami@example.test` | no membership, a suspended one and a removed one: the same `NO_ACTIVE_MEMBERSHIP` |
+| `dina@example.test` | the 403 of a restricted member |
 | `locked@`, `inactive@`, `pending@example.test` | the same neutral 401 as a wrong password |
+
+`accounts.json` also lists, under `contexts`, what each account must see after the seed. The identifiers are random on each machine. A second start keeps the data, and a database of increment 1 gets the new accounts and companies.
+
+Two things here exist only for this local server. The product has no rule that restricts a member, so the script installs one for `dina`. No product command gives a second Admin Grant or removes a role, so the script writes that row for `ahmed`. For the 503 and 500 answers use the published examples in `packages/contracts/vs-001/examples/http/responses.json`: the script has no switch for an outage.
+
+To watch a change, sign in as `huda` and call the membership commands: `POST /membership/organizations/<organization id>/members/<membership id>/role/` with `{"revision": 1, "role": "REVIEWER"}`, or `/status/` with `{"revision": 1, "status": "SUSPENDED"}`. The next context read of that person shows it. These routes need `X-CSRFToken`, and keep their own `{"detail"}` refusals. They now answer 401 when the session ends while the command waits, where they answered 404 before.
 
 `--session-seconds 60` gives a short session to test its end. `--reset` starts again with an empty database. That also clears the attempt limits.
 
@@ -68,7 +102,7 @@ server: {
 
 `changeOrigin: false` keeps the `Host` of the page, which the CSRF check compares with `Origin`. The proxy must replace forwarded headers from the client using its own socket. Only trusted peers may report HTTPS. Combined protocol values are discarded. Keep the upstream private. Local loopback trust assumes a single-user development machine. This proxy configuration was exercised with Vite 5.4.21 over loopback TLS and Django WSGI. The actual frontend and browser remain untested.
 
-Run `python tests/integration/vs001_session/developer_postgres.py` in the existing API environment for a fresh temporary PostgreSQL 17 cluster, HTTP smoke and separate account, race and migration checks. It deletes only its temporary data. No hosted runner is invoked.
+Run `python tests/integration/vs001_session/developer_postgres.py` in the existing API environment for a fresh temporary PostgreSQL 17 cluster, HTTP smoke, membership races, context answers and separate account and migration checks. It takes about three minutes. It deletes only its temporary data. No hosted runner is invoked.
 
 ## Deployment settings
 

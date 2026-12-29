@@ -24,7 +24,23 @@ ROOT = Path(__file__).resolve().parents[2]
 STATE = ROOT / ".devenv/identity-server-vs001"
 CLUSTER = STATE / "pgdata"
 DATABASE, USER = "globiq_local_identity", "globiq_local"
-ACCOUNTS = ("sara", "omar", "locked", "inactive", "pending")
+
+
+def member(organization, role, admin, revision):
+    return {"status": 200, "organization": organization, "operationalRole": role, "adminGrant": admin,
+            "revision": revision}
+
+
+NOBODY = {"status": 200, "organization": None}
+# Synthetic people, and what GET /auth/context/ must answer for each. The local check compares both.
+CONTEXTS = {
+    "huda": member("Nile Trade", "CONTRIBUTOR", True, 1), "ahmed": member("Nile Trade", None, True, 2),
+    "sara": member("Nile Trade", "REVIEWER", False, 2), "laila": member("Nile Trade", "VIEWER", False, 1),
+    "karim": member("Delta Foods", "CONTRIBUTOR", True, 1), "omar": member("Delta Foods", "CONTRIBUTOR", False, 1),
+    "nour": NOBODY, "samir": NOBODY, "rami": NOBODY,  # No membership, suspended, removed.
+    "dina": {"status": 403},  # An ACTIVE member that a local rule restricts.
+}
+ACCOUNTS = (*CONTEXTS, "locked", "inactive", "pending")
 
 
 def program(name):
@@ -62,26 +78,101 @@ def start_database(port):
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def seed():
-    """Create the synthetic accounts once, through the services of the product."""
+def provision(stored):
+    """Every account that is missing, through the services of the product. Never a second one."""
     from django.contrib.auth import get_user_model
     from globiq.platform.identity import email_accounts, services
     from globiq.platform.identity.models import EmailCredential
 
-    if EmailCredential.objects.exists():
-        return
-    generated = secrets.token_urlsafe(18)
-    ids = {}
     for name in ACCOUNTS:
-        token = email_accounts.provision(f"{name}@example.test", generated)
-        if name != "pending":
-            ids[name] = email_accounts.verify(token)
-    services.set_account_lock(ids["locked"], locked=True)
-    get_user_model().objects.filter(pk=ids["inactive"]).update(is_active=False)
-    (STATE / "accounts.json").write_text(json.dumps({
-        "note": "Synthetic accounts of this machine. sara and omar can sign in; the others are refused.",
-        "password": generated, "emails": [f"{name}@example.test" for name in ACCOUNTS],
-    }, indent=2), encoding="utf-8")
+        if EmailCredential.objects.filter(email_key=f"{name}@example.test").exists():
+            continue
+        token = email_accounts.provision(f"{name}@example.test", stored["password"])
+        if name == "pending":
+            continue
+        user_id = email_accounts.verify(token)
+        if name == "locked":
+            services.set_account_lock(user_id, locked=True)
+        elif name == "inactive":
+            get_user_model().objects.filter(pk=user_id).update(is_active=False)
+
+
+def memberships(generated, ids):
+    """The two companies and their members, through the real HTTP commands of the product."""
+    from django.db.models import F
+    from django.test import Client
+    from globiq.platform.identity.membership.models import AdminGrant, FounderBootstrap, Membership
+
+    def signed_in(name):
+        client = Client(enforce_csrf_checks=True)
+
+        def post(path, body, expected):
+            token = client.get("/auth/csrf/", secure=True, HTTP_HOST="localhost").json()["csrfToken"]
+            reply = client.post(path, body, content_type="application/json", secure=True, HTTP_HOST="localhost",
+                                HTTP_ORIGIN="https://localhost", HTTP_X_CSRFTOKEN=token)
+            if reply.status_code != expected:
+                raise RuntimeError(f"Seed step {path} answered {reply.status_code}")
+            return reply.json() if reply.content else None
+
+        post("/auth/login/", {"email": f"{name}@example.test", "password": generated}, 204)
+        return post
+
+    def company(founder, title, slug):
+        FounderBootstrap.objects.get_or_create(user_id=ids[founder])
+        admin = signed_in(founder)
+        created = admin("/membership/organizations/", {"name": title, "slug": slug}, 201)
+        base = f"/membership/organizations/{created['organizationId']}"
+
+        def join(name, role):
+            ticket = admin(f"{base}/invitations/", {"recipient_id": ids[name], "role": role}, 201)
+            member = signed_in(name)("/membership/invitations/accept/",
+                                     {"invitation_token": ticket["invitationToken"]}, 201)["membershipId"]
+            return lambda kind, **change: admin(f"{base}/members/{member}/{kind}/", {"revision": 1, **change}, 200)
+        return join
+
+    nile = company("huda", "Nile Trade", "nile-trade")
+    nile("sara", "VIEWER")("role", role="REVIEWER")
+    nile("laila", "VIEWER")
+    nile("dina", "VIEWER")
+    nile("samir", "CONTRIBUTOR")("status", status="SUSPENDED")
+    nile("rami", "CONTRIBUTOR")("status", status="REMOVED")
+    nile("ahmed", "VIEWER")
+    # No product command issues a second Admin Grant or removes a role. This one row is a fixture.
+    ahmed = Membership.objects.filter(user_id=ids["ahmed"])
+    ahmed.update(role=None, revision=F("revision") + 1)
+    AdminGrant.objects.create(membership=ahmed.get())
+    company("karim", "Delta Foods", "delta-foods")("omar", "CONTRIBUTOR")
+
+
+def seed():
+    """Accounts, companies and memberships. A second start changes nothing."""
+    from django.conf import settings
+    from globiq.platform.identity.membership.models import Organization
+    from globiq.platform.identity.models import EmailCredential
+
+    path = STATE / "accounts.json"
+    stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if (stored is None and EmailCredential.objects.exists()) or (
+        "contexts" not in (stored or {}) and Organization.objects.exists()
+    ):
+        sys.exit("An earlier seed did not finish. Run again with --reset.")
+    generated = secrets.token_urlsafe(18)
+    stored = stored or {"password": generated}
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    provision(stored)
+    ids = {key.split("@")[0]: user_id for key, user_id in
+           EmailCredential.objects.values_list("email_key", "user_id")}
+    if "contexts" not in stored:
+        memberships(stored["password"], ids)
+        path.write_text(json.dumps({
+            "note": "Synthetic accounts of this machine. Everyone has the same password. The accounts under "
+                    "contexts can sign in, and each shows what GET /auth/context/ answers after the seed. "
+                    "locked, inactive and pending are refused at sign-in.",
+            "password": stored["password"], "emails": [f"{name}@example.test" for name in ACCOUNTS],
+            "contexts": {f"{name}@example.test": expected for name, expected in CONTEXTS.items()},
+        }, indent=2), encoding="utf-8")
+    # The product has no rule that restricts a member. This one exists only here, to show the 403.
+    settings.ORGANIZATION_CONTEXT_POLICY = lambda user_id: user_id != ids["dina"]
 
 
 def private_state():

@@ -17,5 +17,6 @@ DATABASES = {"default": {
     "USER": "globiq_local", "PORT": os.environ["GLOBIQ_LOCAL_DB_PORT"],
     "PASSWORD": os.environ["GLOBIQ_LOCAL_DB_PASSWORD"],
 }}
+SYNTHETIC_ORG_BOOTSTRAP = True  # The seed creates its two fictional companies through the product.
 # Shorter only, to watch a session expire. The service never grants more than an hour.
 SESSION_COOKIE_AGE = min(SESSION_COOKIE_AGE, int(os.environ.get("GLOBIQ_LOCAL_SESSION_SECONDS", "3600")))  # noqa: F405
