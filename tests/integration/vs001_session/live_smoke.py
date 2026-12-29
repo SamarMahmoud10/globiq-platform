@@ -112,10 +112,14 @@ def main(state=ROOT / ".devenv/identity-server-vs001", port=None):
     for number, (email, expected) in enumerate(accounts["contexts"].items(), 20):
         person = browser(number)
         check(person.login(email, password)[0] == 204, f"sign-in of {email}")
+        initial_status, initial_user, initial_binding = person.session()
         hint = "" if number % 2 else "?organization_id=7f000000-0000-4000-8000-000000000001&adminGrant=true"
         status, body, headers, cookies = person.send("GET", f"/auth/context/{hint}", None, [("X-Role", "REVIEWER")])
         check(status == expected["status"] and not cookies, f"context of {email}: {status}")
-        check(headers.get_all("X-Globiq-Session-Binding") == [person.session()[2]], f"context binding of {email}")
+        final_status, final_user, final_binding = person.session()
+        check(initial_status == final_status == 200 and initial_user == final_user and bool(initial_binding)
+              and initial_binding == final_binding and headers.get_all("X-Globiq-Session-Binding") == [final_binding],
+              f"session-context-session mismatch for {email}")
         if status == 403:
             check(body == {"error": {"code": "CONTEXT_ACCESS_DENIED",
                                      "message": "Access to the requested context is denied."}}, "restricted member")

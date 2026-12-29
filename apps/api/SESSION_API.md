@@ -9,7 +9,7 @@ How to call the five `/auth/` routes and how to run them on your machine. The co
 | `GET /auth/csrf/` | nothing | 200 `{"csrfToken"}`, CSRF cookie | 500, 503 |
 | `POST /auth/login/` | `X-CSRFToken`, JSON with exactly `email` and `password` | 204, no body, session and CSRF cookies | 400, 401, 403, 429 with `Retry-After`, 500, 503 |
 | `GET /auth/session/` | nothing | 200 `{"userId"}` and `X-Globiq-Session-Binding` | 401, 500, 503 |
-| `GET /auth/context/` | nothing | 200 `ACTIVE` or `NO_ACTIVE_MEMBERSHIP`, and `X-Globiq-Session-Binding` | 401, 403 with the binding, 500, 503 |
+| `GET /auth/context/` | nothing | 200 `ACTIVE` or `NO_ACTIVE_MEMBERSHIP`, and `X-Globiq-Session-Binding` | 401, conditional 403, 500, 503 |
 | `POST /auth/logout/` | `X-CSRFToken`, `X-Globiq-Expected-Session-Binding`, no body, no query | 204, no body, **no cookie change** | 400, 401, 403, 412, 500, 503 |
 
 Every refusal is `{"error": {"code", "message"}}`. Branch on `code`, never on `message`.
@@ -24,6 +24,14 @@ What the client must do:
 * Remove outer ASCII spaces from the typed email before sending it. The server refuses them with 400. Never change the password.
 * `Retry-After` is a whole number of seconds. A session lasts at most one hour, and no request extends it.
 
+### Session → Context → Session
+
+1. Keep the page neutral. Read `GET /auth/session/`, then `GET /auth/context/`, then `GET /auth/session/` again in that order, using the same browser session. Start no domain, widget, profile, counter or AI reads. Keep nested loaders and server rendering behind the same guard.
+2. Before applying an active, no-workspace or restricted answer, validate the complete envelopes and headers. Require the same numeric user ID from both successful session reads and exactly one identical canonical binding on all three answers. The binding is the 43-character unpadded base64url value defined by the [binding schema](../../packages/contracts/vs-001/contracts/http/session-binding.v1.schema.json). Missing, repeated, malformed or different values never open the workspace. Even the same user signing in again has a different binding.
+3. Discard a mixed chain and allow one automatic restart per cycle. A current context 401 clears private state and starts or joins one authoritative session check. Only a current session 401 confirms sign-out. A valid session needs a fresh consistent context before private state returns. An outage, invalid answer or unbound 403 means unavailable. No retry sends credentials or repeats a sign-out.
+4. Check the request generation before **any** handler, including errors, 401 and 412. Drop late answers without changing newer state. A current logout 412 immediately conceals the page and starts one fresh chain. Never target the replacement session with an automatic logout. A hard invalidation clears the page first and permits one replacement after the running chain ends. Ordinary triggers join the running chain. Allow one chain per tab with a ten-second deadline for the whole chain.
+5. Revalidate on focus, visibility, pageshow, a cross-tab hint and every 30 seconds from the end of the last visible check. A hidden tab neither shows private state nor polls. Clear restored pages before display. Cross-tab messages only request revalidation and carry no identity. Keep responses and bindings in tab memory only, out of logs, persistent storage and service-worker caches. Only logout sends a binding back. It grants no authority.
+
 ### The organization context
 
 ```json
@@ -34,10 +42,10 @@ What the client must do:
 
 | Answer | What the client does |
 | --- | --- |
-| 200 `ACTIVE` | Opens the workspace shell only if the binding equals the one of the current `GET /auth/session/` answer. The context authorizes nothing: every private request is still decided on its own. |
+| 200 `ACTIVE` | Opens only after the full chain above. An active membership with neither role nor grant gets a restricted shell with its organization. The context authorizes nothing: every private request is still decided on its own. |
 | 200 `NO_ACTIVE_MEMBERSHIP` | Shows the no-workspace state and keeps the session. A missing, suspended and removed membership are the same bytes. Do not guess which one it is. |
 | 401 `AUTHENTICATION_REQUIRED` | Clears private state and reads `GET /auth/session/` once. Only a 401 from there leads to sign-in. |
-| 403 `CONTEXT_ACCESS_DENIED` | Shows the restricted state, if the binding matches. |
+| 403 `CONTEXT_ACCESS_DENIED` | Only a confirmed matching chain shows restricted. An absent or invalid binding means unavailable. |
 | 503 `CONTEXT_UNAVAILABLE` or `CONTEXT_INCONSISTENT`, 500 | Shows that the context is unavailable. Never shows "no workspace", and never signs out. |
 
 * `operationalRole` is `VIEWER`, `CONTRIBUTOR`, `REVIEWER` or `null`. `adminGrant` is a separate boolean. Neither follows from the other, and there is no `ADMIN` role.
@@ -70,13 +78,15 @@ If `initdb` is not on the path, set `GLOBIQ_LOCAL_PG_BIN` first, for example to 
 
 `accounts.json` also lists, under `contexts`, what each account must see after the seed. The identifiers are random on each machine. A second start keeps the data, and a database of increment 1 gets the new accounts and companies.
 
-Two things here exist only for this local server. The product has no rule that restricts a member, so the script installs one for `dina`. No product command gives a second Admin Grant or removes a role, so the script writes that row for `ahmed`. For the 503 and 500 answers use the published examples in `packages/contracts/vs-001/examples/http/responses.json`: the script has no switch for an outage.
+Use a separate local checkout or disposable QA workspace per operator, with a private cluster, unique ports and separate browser profiles. Never point these fixtures at a shared database, use a real account or copy the generated password into a PR. The automated PostgreSQL developer check creates and removes its own temporary cluster. The interactive launcher reuses its private state. Changing ports alone does not create another cluster.
+
+Two things here exist only for this local server. The product has no rule that restricts a member, so the script installs one for `dina`. No product command gives a second Admin Grant or removes a role, so the script writes that row for `ahmed`. Thus `ahmed` gets ACTIVE with a null operational role and an independent administrative grant. He is distinct from the synthetic restricted account. The launcher gives `dina` a bound 403. The unbound example is exercised only by an isolated test permission before user resolution. Neither restriction exists in normal product settings. A failed or indeterminate policy never permits a read. For the 503 and 500 answers use the published examples in `packages/contracts/vs-001/examples/http/responses.json`: the script has no switch for an outage.
 
 To watch a change of role or status:
 
-1. Sign in as `laila` in one browser profile and read `/auth/context/`. Note `organization.id`, `membership.id` and `membership.revision`. No route lists the members of a company.
+1. Sign in as `laila` in one browser profile and complete the entry chain. Note `organization.id`, `membership.id` and `membership.revision`. No route lists the members of a company.
 2. Sign in as `huda` in a second profile. Send `POST /membership/organizations/<organization.id>/members/<membership.id>/role/` with `X-CSRFToken` and `{"revision": <the revision you read>, "role": "REVIEWER"}`. For a suspension send `{"revision": <...>, "status": "SUSPENDED"}` to `/status/` instead.
-3. Read the context as `laila` again. The role is new and the revision is one higher. After a suspension the answer is `NO_ACTIVE_MEMBERSHIP`.
+3. Repeat the full entry chain as `laila`. The role is new and the revision is one higher. After a suspension the answer is `NO_ACTIVE_MEMBERSHIP`.
 
 An old revision gets 409. The `/membership` routes are not part of the VS-001 contract and keep their own `{"detail"}` refusals. They now answer 401 when the session ends while the command waits, where they answered 404 before. From a browser they need their own proxy entry: repeat the `/auth` entry below for `/membership`, on your machine only. `--reset` brings the seeded state back.
 
