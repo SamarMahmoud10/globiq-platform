@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login
 from django.db import transaction
+from django.db.models import Q
 from django.utils.crypto import constant_time_compare
 
 from .attempts import Attempt
@@ -19,6 +20,10 @@ SESSION_NONCE = "globiq_session_nonce"
 MAX_SESSION = timedelta(seconds=3600)
 # 32 random bytes in canonical base64url, so the last character carries two zero bits.
 BINDING = re.compile(r"[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
+# What makes a grant and its account valid now, for every read that has to decide it.
+CURRENT_GRANT = Q(revoked_at__isnull=True, binding__isnull=False,
+                  issued_at__lte=ClockTimestamp(), expires_at__gt=ClockTimestamp())
+ELIGIBLE_ACCOUNT = Q(user__is_active=True, user__accountsecurity__locked=False)
 
 
 class AuthenticationFailed(Exception):
@@ -66,9 +71,7 @@ def _current_grant(request):
     if not user.is_authenticated or key is None:
         return None
     grant = SessionGrant.objects.select_related("user", "user__accountsecurity").filter(
-        pk=key, user_id=user.pk, user__is_active=True, user__accountsecurity__locked=False,
-        revoked_at__isnull=True, binding__isnull=False,
-        issued_at__lte=ClockTimestamp(), expires_at__gt=ClockTimestamp(),
+        CURRENT_GRANT, ELIGIBLE_ACCOUNT, pk=key, user_id=user.pk,
     ).first()
     if grant is None or not constant_time_compare(
         grant.user.get_session_auth_hash(), user.get_session_auth_hash(),

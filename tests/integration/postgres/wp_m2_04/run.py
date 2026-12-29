@@ -73,11 +73,11 @@ def proof(cluster):
         identity_runner.verify_connection(connection, cluster, RUNNER, endpoint)
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(AuthorizationCases)
         outcome = unittest.TextTestRunner(verbosity=2).run(suite)
-        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 11,
+        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 12,
              "A mandatory authorization-port test failed, skipped or did not run")
         print(json.dumps({
             "wp": "WP-M2-04", "evidence_class": "EXECUTED_PRODUCT",
-            "scope": "BE-M02 port and product identity/membership; synthetic owner and audit adapters",
+            "scope": "BE-M02 port, VS-001 trusted context resolver and product identity/membership; synthetic owner and audit adapters",
             "passed": outcome.testsRun,
             "end_to_end_document_authorization_and_worker_effects": "NOT_RUN",
             "production_rls_and_generalized_audit": "NOT_RUN",

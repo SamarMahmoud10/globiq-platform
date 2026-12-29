@@ -18,6 +18,7 @@ from rest_framework.renderers import JSONRenderer
 from globiq.platform.authorization.policy import Action
 from globiq.platform.authorization.ports import Decision, Result, Revisions, RightUse, Unavailable
 from globiq.platform.authorization.services import AuthorizationPort
+from globiq.platform.authorization.trusted_context import Outcome, Phase, Reason, TrustedContext
 from globiq.platform.identity.membership.models import AdminGrant, Membership, Organization, Role
 from globiq.platform.identity.membership.services import change_member, users_locked
 from globiq.platform.identity.models import AccountSecurity
@@ -301,6 +302,39 @@ class AuthorizationCases(unittest.TestCase):
                                            lambda: revoke_all(actor_id)))
         with transaction.atomic():
             self.assert_blocked(self.detail(request), Decision.UNKNOWN)
+        self.assertEqual(self.effects(), before)
+
+    def test_trusted_context_is_resolved_again_for_the_original_actor_after_a_lock_wait(self):
+        """US-061: a resolved context is no permission, and a changed one stops the waiting operation."""
+        actor_id = self.actors["reviewer"]
+        admin = self.authenticated_request("admin")
+
+        def begun():
+            context = TrustedContext(self.authenticated_request("reviewer", HTTP_X_TENANT_ID=str(FOREIGN_ORG),
+                                                                HTTP_X_ROLE="ADMIN", HTTP_X_ADMIN_GRANT="true"))
+            result = context.resolve(Phase.INITIAL, requires_qualified_person=False)
+            self.assertEqual(result.outcome, Outcome.RESOLVED)
+            self.assertEqual(
+                (result.actor.user_id, result.actor.organization_id, result.actor.operational_role,
+                 result.actor.admin_grant), (actor_id, ORG, Role.REVIEWER, False))
+
+            def under_lock():
+                with transaction.atomic():
+                    users_locked(actor_id)
+                    return context.resolve(Phase.UNDER_LOCK, requires_qualified_person=False)
+            return under_lock
+
+        def suspend():
+            users_locked(self.actors["admin"], actor_id)
+            change_member(admin, self.actors["admin"], ORG, self.members[actor_id], revision=1, status="SUSPENDED")
+
+        before = self.effects()
+        self.assertEqual(begun()().outcome, Outcome.RESOLVED)
+        for writer, reason in ((lambda: revoke_all(actor_id), Reason.SESSION_INVALID),
+                               (suspend, Reason.NO_ACTIVE_MEMBERSHIP)):
+            with self.subTest(reason=reason):
+                result = self.held_read(begun(), writer)
+                self.assertEqual((result.outcome, result.reason, result.actor), (Outcome.DENY, reason, None))
         self.assertEqual(self.effects(), before)
 
     def test_unavailable_adapter_database_and_audit_fail_closed(self):
