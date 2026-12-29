@@ -51,7 +51,7 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
     "404 for an ended session": ([(COMMANDS, "        raise SessionEnded\n    if", "        raise Denied\n    if"),
                                   (COMMANDS, "        raise SessionEnded\n    actor", "        raise Denied\n    actor")],
                                  [EXPIRY]),
-    "another membership accepted": ([(RESOLVER, "elif self._origin != origin:", "elif False:")],
+    "another membership accepted": ([(RESOLVER, "if self._origin is not None and self._origin != origin:", "if False:")],
                                     ["test_under_lock_keeps_the_original_actor"]),
     "outage reported as no membership": ([(RESOLVER, "return _unknown(Reason.AUTHORITY_UNAVAILABLE)",
                                            "return _deny(Reason.NO_ACTIVE_MEMBERSHIP)")],

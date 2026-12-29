@@ -104,11 +104,20 @@ class StatusView(MembershipView):
         return Response(member_response(member))
 
 
+class ContextAccessDenied(Exception):
+    """An explicit refusal before user resolution. No production policy raises this."""
+
+
 class CurrentContextView(SessionView):
     """IC-EP03-CONTEXT v1.1.0. The answer describes a workspace and authorizes nothing."""
 
     http_method_names = ["get"]
     outage = "CONTEXT_UNAVAILABLE"
+
+    def handle_exception(self, exc):
+        if isinstance(exc, ContextAccessDenied):
+            return refusal("CONTEXT_ACCESS_DENIED")
+        return super().handle_exception(exc)
 
     def get(self, request):
         # A hint of the client selects nothing, so nothing of the request is read or refused.
@@ -118,17 +127,21 @@ class CurrentContextView(SessionView):
             raise AuthenticationRequired
         if result.reason is Reason.AUTHORITY_UNAVAILABLE:
             return refusal("CONTEXT_UNAVAILABLE")
+        if result.outcome is not Outcome.RESOLVED and result.reason is not Reason.NO_ACTIVE_MEMBERSHIP:
+            return refusal("CONTEXT_INCONSISTENT")
         # The binding of the grant that was just verified, on the answers that may carry one.
         bound = {"X-Globiq-Session-Binding": context.binding}
         policy = settings.ORGANIZATION_CONTEXT_POLICY
-        if policy is not None and policy(context.user_id) is not True:
-            return refusal("CONTEXT_ACCESS_DENIED", bound)
+        if policy is not None:
+            decision = policy(context.user_id)
+            if decision is False:
+                return refusal("CONTEXT_ACCESS_DENIED", bound)
+            if decision is not True:
+                return refusal("CONTEXT_UNAVAILABLE")
         if result.reason is Reason.NO_ACTIVE_MEMBERSHIP:
             # Missing, suspended and removed look the same.
             return Response({"status": "NO_ACTIVE_MEMBERSHIP", "organization": None, "membership": None},
                             headers=bound)
-        if result.outcome is not Outcome.RESOLVED:
-            return refusal("CONTEXT_INCONSISTENT")
         actor = result.actor
         return Response({
             "status": "ACTIVE",

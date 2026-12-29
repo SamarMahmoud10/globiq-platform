@@ -185,6 +185,14 @@ class PublishedAnswers(SessionRouteCase):
         self.assertEqual((response.status_code, response.json()), (200, {"userId": 1042}))
 
 
+class BeforeResolutionDenial:
+    """Synthetic DRF permission, installed only for the unbound contract example."""
+
+    def has_permission(self, request, view):
+        from globiq.platform.identity.membership.views import ContextAccessDenied
+        raise ContextAccessDenied
+
+
 class ContextRoute(SessionRouteCase):
     """The published answers of IC-EP03-CONTEXT, from the facts that one database statement returns."""
 
@@ -224,12 +232,19 @@ class ContextRoute(SessionRouteCase):
         answers["context-500-INTERNAL_ERROR"] = self.answer(KeyError("synthetic"))
         with override_settings(ORGANIZATION_CONTEXT_POLICY=lambda _: False):
             answers["context-403-CONTEXT_ACCESS_DENIED-with-binding"] = self.answer([self.row(self.ACTIVE)])
-        # This server always knows the user of a 403, so it always sends the binding with it.
-        self.assertEqual(names - set(answers), {"context-403-CONTEXT_ACCESS_DENIED"})
+        from globiq.platform.identity.membership.views import CurrentContextView
+        with (mock.patch.object(CurrentContextView, "permission_classes", [BeforeResolutionDenial]),
+              mock.patch.object(TrustedContext, "resolve") as resolve):
+            answers["context-403-CONTEXT_ACCESS_DENIED"] = self.http.get("/auth/context/", secure=True)
+            resolve.assert_not_called()
+        self.assertEqual(set(answers), names)
         for name, response in answers.items():
             with self.subTest(name):
                 self.assertPublished(response, name)
-                if response.status_code in (200, 403):
+                for header, value in PUBLISHED[name]["headers"]:
+                    if header != "X-Globiq-Session-Binding":
+                        self.assertEqual(response[header], value)
+                if response.status_code == 200 or name.endswith("-with-binding"):
                     self.assertEqual(response["X-Globiq-Session-Binding"], BINDING)
 
     def test_an_invalid_grant_or_account_is_the_same_401(self):
@@ -247,11 +262,19 @@ class ContextRoute(SessionRouteCase):
                 self.assertPublished(self.answer([self.row(self.ACTIVE, **changes)]),
                                      "context-503-CONTEXT_INCONSISTENT")
 
+    def test_invalid_bindings_never_reach_the_policy(self):
+        policy = mock.Mock(return_value=False)
+        with override_settings(ORGANIZATION_CONTEXT_POLICY=policy):
+            for value in (None, "", BINDING + "\n", "x" * 43):
+                self.assertPublished(self.answer([self.row(self.ACTIVE, binding=value)]),
+                                     "context-401-AUTHENTICATION_REQUIRED")
+            policy.assert_not_called()
+
     def test_a_policy_fails_closed(self):
         def broken(_):
             raise RuntimeError("synthetic")
 
-        for policy, name in ((lambda _: None, "context-403-CONTEXT_ACCESS_DENIED-with-binding"),
+        for policy, name in ((lambda _: None, "context-503-CONTEXT_UNAVAILABLE"),
                              (broken, "context-500-INTERNAL_ERROR"), (lambda _: True, "context-200-activeReviewer")):
             with self.subTest(name), override_settings(ORGANIZATION_CONTEXT_POLICY=policy):
                 self.assertPublished(self.answer([self.row(self.ACTIVE)]), name)

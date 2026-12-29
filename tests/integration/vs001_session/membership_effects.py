@@ -410,6 +410,7 @@ class ContextAnswers(Workspace):
             "revoked": "UPDATE identity_sessiongrant SET revoked_at=clock_timestamp()",
             "future": "UPDATE identity_sessiongrant SET issued_at=clock_timestamp()+interval '1 minute'",
             "unbound": "UPDATE identity_sessiongrant SET binding=NULL",
+            "malformed": "UPDATE identity_sessiongrant SET binding='invalid'",
             "locked": "UPDATE identity_accountsecurity SET locked=true",
             "inactive": "UPDATE auth_user SET is_active=false",
         }
@@ -467,11 +468,32 @@ class ContextAnswers(Workspace):
             self.assertContext(nobody, 403, RESTRICTED)
             self.assertContext(self.client(self.outsider), 200, NOBODY)
             self.assertContext(Client(), 401, SIGNED_OUT)
+        from globiq.platform.identity.membership.views import ContextAccessDenied, CurrentContextView
+
+        class EarlyDenial:
+            def has_permission(self, request, view):
+                raise ContextAccessDenied
+
+        with mock.patch.object(CurrentContextView, "permission_classes", [EarlyDenial]):
+            response = self.context(client)
+            self.assertEqual((response.status_code, response.json()), (403, RESTRICTED))
+            self.assertNotIn("X-Globiq-Session-Binding", response.headers)
+            self.assertFalse(response.cookies)
+            self.assertEqual((response["Cache-Control"], response["Vary"]), ("no-store", "Cookie"))
+        with override_settings(ORGANIZATION_CONTEXT_POLICY=lambda _: None):
+            self.assertContext(client, 503, UNAVAILABLE)
+        self.assertEqual(self.context(client).json()["status"], "ACTIVE")
 
     def test_a_new_sign_in_of_the_same_person_has_another_binding(self):
         first, second = self.client(self.a), self.client(self.a)
         self.company(first)
         self.assertEqual(self.context(first).json(), self.context(second).json())
+        original = self.context(first).wsgi_request
+        resolver = TrustedContext(original)
+        self.assertEqual(resolver.resolve(Phase.INITIAL, requires_qualified_person=False).outcome, Outcome.RESOLVED)
+        original.session = self.context(second).wsgi_request.session
+        changed = resolver.resolve(Phase.UNDER_LOCK, requires_qualified_person=False)
+        self.assertEqual((changed.outcome, changed.reason, changed.actor), (Outcome.DENY, Reason.ACTOR_CHANGED, None))
         self.assertNotEqual(self.context(first)["X-Globiq-Session-Binding"],
                             self.context(second)["X-Globiq-Session-Binding"])
 
@@ -545,6 +567,15 @@ class ContextAnswers(Workspace):
         self.assertEqual(under_lock(context).reason, Reason.NO_ACTIVE_MEMBERSHIP)
         self.join(second, other, client, self.member)
         self.assertEqual(under_lock(context).reason, Reason.ACTOR_CHANGED)
+        # INITIAL cannot be repeated to replace the original actor on the same resolver.
+        again = context.resolve(Phase.INITIAL, requires_qualified_person=False)
+        self.assertEqual((again.outcome, again.reason, again.actor), (Outcome.DENY, Reason.ACTOR_CHANGED, None))
+        self.assertEqual(under_lock(context).reason, Reason.ACTOR_CHANGED)
+        # A failed first resolution cannot be reused as a successful authentication.
+        unresolved = TrustedContext(request_of(client))
+        self.assertEqual(unresolved.resolve(Phase.INITIAL, requires_qualified_person=True).reason,
+                         Reason.PERSON_UNQUALIFIED)
+        self.assertEqual(under_lock(unresolved).reason, Reason.ACTOR_CHANGED)
         # The end of the session or of the account during the wait.
         for statement, reason in (
             ("UPDATE auth_user SET is_active=false WHERE id=%s", Reason.ACCOUNT_INELIGIBLE),

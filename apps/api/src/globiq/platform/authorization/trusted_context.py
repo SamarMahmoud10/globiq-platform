@@ -15,7 +15,7 @@ from django.utils.crypto import constant_time_compare
 from ..identity.clock import ClockTimestamp
 from ..identity.membership.models import MembershipStatus, Role
 from ..identity.models import AccountSecurity, SessionGrant
-from ..identity.services import CURRENT_GRANT, ELIGIBLE_ACCOUNT, session_digest
+from ..identity.services import BINDING, CURRENT_GRANT, ELIGIBLE_ACCOUNT, session_digest
 
 
 class Phase(StrEnum):
@@ -110,6 +110,8 @@ class TrustedContext:
         ):
             return _deny(Reason.SESSION_INVALID)
         grant = rows[0]
+        if not isinstance(grant.binding, str) or not BINDING.fullmatch(grant.binding):
+            return _deny(Reason.SESSION_INVALID)
         if not grant.is_eligible:
             return _deny(Reason.ACCOUNT_INELIGIBLE)
         self.user_id, self.binding = grant.user_id, grant.binding
@@ -123,13 +125,13 @@ class TrustedContext:
         ):
             return _unknown(Reason.INCONSISTENT_CONTEXT)
         origin = (key, grant.user_id, grant.member_organization_id, grant.member_id)
-        if phase is Phase.INITIAL:
-            self._origin = origin
-        elif self._origin != origin:
-            return _deny(Reason.ACTOR_CHANGED)
         security = grant.user.accountsecurity
+        if self._origin is not None and self._origin != origin:
+            return _deny(Reason.ACTOR_CHANGED)
         if requires_qualified_person and security.evidence != AccountSecurity.Evidence.QUALIFIED:
             return _unknown(Reason.PERSON_UNQUALIFIED)
+        if phase is Phase.INITIAL:
+            self._origin = origin
         self.organization_name = grant.member_organization_name
         return Resolution(Outcome.RESOLVED, actor=TrustedActor(
             user_id=grant.user_id, person_evidence=security.evidence, person_id=security.person_id,
