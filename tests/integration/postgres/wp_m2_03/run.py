@@ -122,6 +122,8 @@ def main():
         "python": sys.version.split()[0], "django": version("Django"),
         "drf": version("djangorestframework"), "libpq": pq.version(), "image": IMAGE,
         "fixture_code_sha256": hashlib.sha256(Path(__file__).with_name("membership_cases.py").read_bytes()).hexdigest(),
+        "exercise_code_sha256": hashlib.sha256(
+            (ROOT / "tests/integration/vs001_session/membership_effects.py").read_bytes()).hexdigest(),
         "migration_sha256": hashlib.sha256(migration.read_bytes()).hexdigest(),
         "lock_sha256": hashlib.sha256((API / "requirements.lock").read_bytes()).hexdigest(),
     }), flush=True)

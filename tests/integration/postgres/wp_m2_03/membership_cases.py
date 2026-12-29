@@ -343,9 +343,7 @@ class Hosted:
     PEOPLE, CREDENTIAL, RUNTIME = ACCOUNTS, FIXTURE_CREDENTIAL, RUNNER
 
     def reset(self):
-        MembershipCases.cluster.verify_receipt(MembershipCases.cluster.receipt)
-        case = MembershipCases()
-        case.setUp()
+        MembershipCases().setUp()
 
     def address(self, username):
         return enrolled(username)

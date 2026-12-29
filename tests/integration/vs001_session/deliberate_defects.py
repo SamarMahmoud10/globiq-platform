@@ -1,0 +1,145 @@
+"""Break a temporary COPY of the code on purpose, and require that an exercise of membership_effects.py notices.
+
+    python tests/integration/vs001_session/deliberate_defects.py [name ...]
+
+Each defect gets its own copy and its own private temporary PostgreSQL 17 cluster. The working tree is never changed.
+A developer check of one machine, not product evidence.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[3]
+PLATFORM = "apps/api/src/globiq/platform"
+COMMANDS, CLOCK = "identity/membership/services.py", "identity/clock.py"
+RESOLVER = "authorization/trusted_context.py"
+EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
+ADMIN = "admin_now(context, actor_id, org_id)\n"
+# The check after the effect, removed from each of the four functions.
+UNCHECKED_EFFECT = [
+    (COMMANDS, '"adminGrant": True})\n            actor_now(request, actor_id)\n', '"adminGrant": True})\n'),
+    (COMMANDS, f'"role": role}})\n            {ADMIN}', '"role": role})\n'),
+    (COMMANDS, 'str(invitation.pk)})\n            qualified()\n', 'str(invitation.pk)})\n'),
+    (COMMANDS, f'after=state(member))\n    {ADMIN}', 'after=state(member))\n'),
+]
+LOCK_ENROLLMENT = ("            enrollment = FounderBootstrap.objects.select_for_update()"
+                   ".filter(user_id=actor_id).first()\n")
+DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each fail)
+    "no check after the effect": (UNCHECKED_EFFECT, [
+        "test_expiry_during_a_wait_of_the_audit_insert",
+        "test_expiry_while_an_insert_waits_for_the_same_company_name"]),
+    "checks only before the wait": ([
+        *UNCHECKED_EFFECT,
+        (COMMANDS, f"{LOCK_ENROLLMENT}            actor_now(request, actor_id)\n",
+         f"            actor_now(request, actor_id)\n{LOCK_ENROLLMENT}"),
+        (COMMANDS, f"            org = locked_org(org_id)\n            issuer = {ADMIN}",
+         f"            issuer = {ADMIN}            org = locked_org(org_id)\n"),
+        (COMMANDS, '            org = locked_org(candidate["organization_id"])\n',
+         '            actor_now(request, actor_id)\n            org = locked_org(candidate["organization_id"])\n'),
+        (COMMANDS, "now = qualified()", "now = database_now()"),
+        (COMMANDS, "    org = locked_org(org_id)\n    member = ", f"    {ADMIN}    org = locked_org(org_id)\n    member = "),
+        (COMMANDS, f"    ).first()\n    {ADMIN}", "    ).first()\n"),
+    ], [EXPIRY]),
+    "transaction clock for sessions": ([(CLOCK, 'template = "clock_timestamp()"', 'template = "CURRENT_TIMESTAMP"')],
+                                       [EXPIRY]),
+    "transaction clock for audit times": ([(CLOCK, "SELECT clock_timestamp()", "SELECT CURRENT_TIMESTAMP")],
+                                          ["test_audit_time_is_the_database_clock_after_the_wait"]),
+    "404 for an ended session": ([(COMMANDS, "        raise SessionEnded\n    if", "        raise Denied\n    if"),
+                                  (COMMANDS, "        raise SessionEnded\n    actor", "        raise Denied\n    actor")],
+                                 [EXPIRY]),
+    "another membership accepted": ([(RESOLVER, "elif self._origin != origin:", "elif False:")],
+                                    ["test_under_lock_keeps_the_original_actor"]),
+    "outage reported as no membership": ([(RESOLVER, "return _unknown(Reason.AUTHORITY_UNAVAILABLE)",
+                                           "return _deny(Reason.NO_ACTIVE_MEMBERSHIP)")],
+                                         ["test_an_unreadable_fact_is_an_outage_and_never_a_missing_right"]),
+    "revoked grant counted": ([(RESOLVER, ", member__admingrant__revoked_at__isnull=True", "")],
+                              ["test_roles_and_admin_grants_are_separate_and_current",
+                               "test_an_admin_grant_revoked_during_the_wait_denies_the_command"]),
+    "first of two memberships chosen": ([(RESOLVER, "if len(rows) > 1:", "if False:")],
+                                        ["test_two_active_memberships_are_inconsistent_and_none_is_chosen"]),
+}
+
+
+def one(name):
+    """Runs in its own process, against the copy only. Returns the tests that did not notice the defect."""
+    import unittest
+
+    patches, tests = DEFECTS[name]
+    with TemporaryDirectory(prefix="defect-") as folder:
+        copy = Path(folder)
+        for part in ("apps/api/src", "scripts/dev", "tests/integration/vs001_session"):
+            shutil.copytree(ROOT / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
+        for file, text, replacement in patches:
+            path = copy / PLATFORM / file
+            source = path.read_text(encoding="utf-8")
+            if source.count(text) != 1:
+                raise SystemExit(f"{name}: the text to replace was found {source.count(text)} times in {file}")
+            path.write_text(source.replace(text, replacement), encoding="utf-8")
+        sys.path[0] = str(copy / "tests/integration/vs001_session")
+        import developer_postgres
+        if not Path(developer_postgres.__file__).is_relative_to(copy):
+            raise SystemExit("The copy was not used")
+        unnoticed, run = [], unittest.TextTestRunner.run
+
+        def chosen(runner, suite):
+            import membership_effects
+            cases = {case._testMethodName: case for case in suite}
+            every = membership_effects.COMMANDS
+            for test in tests:
+                # A test stops at its first failing command, so the expiry test runs once for each command.
+                for command in every if test == EXPIRY else (None,):
+                    if command:
+                        membership_effects.EffectTime.each.__defaults__ = ((command,),)
+                    result = run(runner, unittest.TestSuite([type(cases[test])(test)]))
+                    if not result.failures:
+                        unnoticed.append((test, command))
+                membership_effects.EffectTime.each.__defaults__ = (every,)
+            developer_postgres.EXERCISES = result.testsRun
+            return unittest.TestResult()
+
+        unittest.TextTestRunner.run = chosen
+        local = developer_postgres.local
+        local.STATE = copy / "state"
+        local.CLUSTER = local.STATE / "pgdata"
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with local.database(port):
+            from django.db import connections
+            try:
+                developer_postgres.membership_exercises()
+            except AssertionError:
+                pass  # The empty result of chosen(). What counts is unnoticed.
+            finally:
+                connections.close_all()
+    return unnoticed
+
+
+def main():
+    if sys.argv[1:2] == ["--one"]:
+        unnoticed = one(sys.argv[2])
+        print("UNNOTICED" if unnoticed else "NOTICED", unnoticed or "", flush=True)
+        return int(bool(unnoticed))
+    names = sys.argv[1:] or list(DEFECTS)
+
+    def run(name):
+        done = subprocess.run([sys.executable, __file__, "--one", name], capture_output=True, text=True)
+        verdict = (done.stdout.strip().splitlines() or ["NO RESULT"])[-1]
+        noticed = done.returncode == 0 and verdict == "NOTICED"
+        print(f"{'noticed' if noticed else 'NOT NOTICED'}: {name}", flush=True)
+        if not noticed:
+            print(verdict, done.stderr[-1500:], flush=True)
+        return noticed
+
+    with ThreadPoolExecutor(4) as pool:
+        noticed = list(pool.map(run, names))
+    print(f"LOCAL_DEVELOPER_CHECK: {sum(noticed)} of {len(names)} deliberate defects noticed", flush=True)
+    return int(not all(noticed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

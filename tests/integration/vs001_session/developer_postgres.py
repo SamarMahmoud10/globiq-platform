@@ -267,7 +267,7 @@ def membership_exercises():
                     admin.execute("INSERT INTO identity_founderbootstrap(user_id) VALUES (%s)", [user_id])
 
     connection.close()
-    connection.settings_dict["OPTIONS"] = {"options": f"-c role={RUNTIME}"}
+    connection.settings_dict["OPTIONS"] = {"options": f"-c role={RUNTIME} -c statement_timeout=8000"}  # As hosted.
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_user")
