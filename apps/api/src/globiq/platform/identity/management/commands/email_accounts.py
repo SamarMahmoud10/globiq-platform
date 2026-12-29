@@ -9,6 +9,18 @@ from ...attempts import purge_expired
 from ...email_accounts import EmailUnavailable, classify, enroll
 
 
+def _resolutions(pairs):
+    result = {}
+    for key, address in pairs:
+        if not key.isascii() or not key.isdecimal() or key.startswith("0") or not isinstance(address, str):
+            raise ValueError
+        user_id = int(key)
+        if user_id in result or user_id > 2**31 - 1:
+            raise ValueError
+        result[user_id] = address
+    return result
+
+
 class Command(BaseCommand):
     help = "Report the accounts that cannot sign in by email yet, enroll verified ones, or purge old attempts."
 
@@ -24,9 +36,8 @@ class Command(BaseCommand):
             if file is None:
                 raise CommandError("enroll needs --file")
             try:
-                rows = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=list)
-                resolutions = {int(user_id): address for user_id, address in rows}
-                if len(resolutions) != len(rows):
+                resolutions = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=_resolutions)
+                if not isinstance(resolutions, dict) or not resolutions:
                     raise ValueError
                 self.stdout.write(json.dumps({"enrolled": enroll(resolutions)}))
             except (ValueError, TypeError, EmailUnavailable):

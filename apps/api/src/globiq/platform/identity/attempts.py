@@ -22,6 +22,8 @@ class RateLimited(Exception):
 
 
 def _address(value):
+    if "%" in value:
+        raise ValueError("Scoped addresses are not client sources")
     address = ip_address(value.strip())
     return getattr(address, "ipv4_mapped", None) or address
 
@@ -40,7 +42,10 @@ def client_source(request):
     The forwarded list is read from the right, past the trusted proxies only. What stands
     further left was written by the client, so it is never used.
     """
-    direct = request.META.get("REMOTE_ADDR", "")
+    try:
+        direct = str(_address(request.META.get("REMOTE_ADDR", "")))
+    except ValueError:
+        return "unknown"
     if not from_trusted_proxy(request):
         return direct
     source = _address(direct)

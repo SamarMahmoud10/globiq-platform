@@ -321,6 +321,18 @@ class Waits(SimpleTestCase):
 
 
 class ClientSource(SimpleTestCase):
+    @override_settings(TRUSTED_PROXIES=[ip_network("127.0.0.1/32")],
+                       SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    def test_proxy_metadata_and_canonical_sources(self):
+        self.assertEqual(self.source("::ffff:203.0.113.4"), "203.0.113.4")
+        self.assertEqual(self.source("127.0.0.1", "fe80::1%zone"), "127.0.0.1")
+        response = Client().get("/auth/csrf/", HTTP_X_FORWARDED_PROTO="https,http")
+        self.assertEqual(response.status_code, 301)
+        response = Client().get("/auth/csrf/", secure=True, REMOTE_ADDR="203.0.113.1",
+                                HTTP_X_FORWARDED_FOR="192.0.2.1", HTTP_FORWARDED="proto=http")
+        self.assertNotIn("HTTP_X_FORWARDED_FOR", response.wsgi_request.META)
+        self.assertNotIn("HTTP_FORWARDED", response.wsgi_request.META)
+
     def source(self, peer, forwarded=None):
         extra = {} if forwarded is None else {"HTTP_X_FORWARDED_FOR": forwarded}
         return attempts.client_source(RequestFactory().post("/auth/login/", REMOTE_ADDR=peer, **extra))
@@ -397,6 +409,26 @@ class NoRefusalWritesACookie(SessionRouteCase):
                 self.assertPublished(self.logout(), "logout-401-AUTHENTICATION_REQUIRED")
                 # The same rule holds for every other protected route.
                 self.assertNotIn(SESSION, self.http.get("/api/v1/trade-cases", secure=True).cookies)
+
+    def test_enrollment_requires_unique_canonical_user_ids_in_an_object(self):
+        from globiq.platform.identity.management.commands.email_accounts import _resolutions
+        from django.core.management import CommandError, call_command
+        import tempfile
+        self.assertEqual(_resolutions([("1", "a@example.test")]), {1: "a@example.test"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "verification.json"
+            for raw in ('[["1","a@example.test"]]', '{"01":"a@example.test"}', '{"0":"a@example.test"}',
+                        '{"1":"a@example.test","1":"b@example.test"}', '{" 1":"a@example.test"}'):
+                path.write_text(raw, encoding="utf-8")
+                with self.subTest(raw=raw), self.assertRaises(CommandError):
+                    call_command("email_accounts", "enroll", file=path)
+
+    def test_form_token_cannot_replace_the_header(self):
+        for route in ("/auth/login/", "/auth/logout/"):
+            response = self.http.post(route, {"csrfmiddlewaretoken": self.token}, secure=True, HTTP_ORIGIN=ORIGIN)
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["error"]["code"], "CSRF_REJECTED")
+            self.assertFalse(response.cookies)
 
     def test_membership_answers_are_unchanged(self):
         response = self.http.post("/membership/organizations/", "{}", content_type="application/json", secure=True)
