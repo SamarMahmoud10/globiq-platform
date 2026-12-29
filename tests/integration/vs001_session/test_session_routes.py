@@ -1,9 +1,9 @@
-"""VS-001 session routes: contract tests that need NO database.
+"""VS-001 session and context routes: contract tests that need NO database.
 
 SimpleTestCase forbids every query, so these cases prove the HTTP layer only: order of checks, exact answers, headers,
 cookies, request validation, the waits of a 429 and the client source. They run the published examples of
 packages/contracts/vs-001. Locks, transactions, the database clock and the counters are proven on a real PostgreSQL by
-tests/integration/postgres/wp_m2_02/. A pass here is never product evidence.
+tests/integration/postgres/wp_m2_02/ and wp_m2_03/. A pass here is never product evidence.
 
 Run (needs apps/api/requirements.lock):
     PYTHONPATH=apps/api/src python3 -m unittest discover -s tests/integration/vs001_session -v
@@ -39,6 +39,8 @@ from django.db import InterfaceError, OperationalError  # noqa: E402
 from django.middleware.csrf import rotate_token  # noqa: E402
 from django.test import Client, RequestFactory, SimpleTestCase, override_settings  # noqa: E402
 
+from globiq.platform.authorization import trusted_context  # noqa: E402
+from globiq.platform.authorization.trusted_context import Outcome, Phase, Reason, TrustedContext  # noqa: E402
 from globiq.platform.identity import attempts, services, views  # noqa: E402
 from globiq.platform.identity.addresses import email_key  # noqa: E402
 
@@ -181,6 +183,111 @@ class PublishedAnswers(SessionRouteCase):
         response = self.http.get("/auth/session/?user_id=7&org_id=foreign", secure=True, HTTP_ACCEPT="text/html",
                                  HTTP_X_USER="7", HTTP_X_ROLE="Reviewer")
         self.assertEqual((response.status_code, response.json()), (200, {"userId": 1042}))
+
+
+class ContextRoute(SessionRouteCase):
+    """The published answers of IC-EP03-CONTEXT, from the facts that one database statement returns."""
+
+    USER = SimpleNamespace(pk=1042, is_authenticated=True, get_session_auth_hash=lambda: "same",
+                           accountsecurity=SimpleNamespace(evidence="UNKNOWN", person_id=None))
+
+    @classmethod
+    def row(cls, body=None, **changes):
+        body = body or {"organization": {"id": None, "name": None},
+                        "membership": {"id": None, "operationalRole": None, "revision": None, "adminGrant": False}}
+        member, organization = body["membership"], body["organization"]
+        return SimpleNamespace(**{
+            "user": cls.USER, "user_id": 1042, "binding": BINDING, "is_current": True, "is_eligible": True,
+            "member_id": member["id"], "member_role": member["operationalRole"],
+            "member_revision": member["revision"], "member_organization_id": organization["id"],
+            "member_organization_name": organization["name"], "has_admin_grant": member["adminGrant"],
+            "checked_at": datetime.now(timezone.utc), **changes})
+
+    def answer(self, rows, path="/auth/context/", **headers):
+        read = {"side_effect": rows} if isinstance(rows, Exception) else {"return_value": rows}
+        with (mock.patch.object(TrustedContext, "_read", **read),
+              mock.patch.object(trusted_context, "session_digest", return_value="synthetic"),
+              mock.patch("django.contrib.auth.middleware.get_user", return_value=self.USER)):
+            return self.http.get(path, secure=True, **headers)
+
+    ACTIVE = PUBLISHED["context-200-activeReviewer"]["body"]
+
+    def test_every_published_answer(self):
+        names = {name for name in PUBLISHED if name.startswith("context-")}
+        self.assertEqual(len(names), 11)
+        answers = {name: self.answer([self.row(PUBLISHED[name]["body"])])
+                   for name in names if name.startswith("context-200-active")}
+        answers["context-200-noActiveMembership"] = self.answer([self.row()])
+        answers["context-401-AUTHENTICATION_REQUIRED"] = self.answer([])
+        answers["context-503-CONTEXT_UNAVAILABLE"] = self.answer(OperationalError("synthetic"))
+        answers["context-503-CONTEXT_INCONSISTENT"] = self.answer([self.row(self.ACTIVE), self.row(self.ACTIVE)])
+        answers["context-500-INTERNAL_ERROR"] = self.answer(KeyError("synthetic"))
+        with override_settings(ORGANIZATION_CONTEXT_POLICY=lambda _: False):
+            answers["context-403-CONTEXT_ACCESS_DENIED-with-binding"] = self.answer([self.row(self.ACTIVE)])
+        # This server always knows the user of a 403, so it always sends the binding with it.
+        self.assertEqual(names - set(answers), {"context-403-CONTEXT_ACCESS_DENIED"})
+        for name, response in answers.items():
+            with self.subTest(name):
+                self.assertPublished(response, name)
+                if response.status_code in (200, 403):
+                    self.assertEqual(response["X-Globiq-Session-Binding"], BINDING)
+
+    def test_an_invalid_grant_or_account_is_the_same_401(self):
+        other = SimpleNamespace(**{**vars(self.USER), "get_session_auth_hash": lambda: "changed"})
+        for changes in ({"is_current": False}, {"is_eligible": False}, {"is_eligible": None}, {"user": other}):
+            with self.subTest(changes):
+                self.assertPublished(self.answer([self.row(self.ACTIVE, **changes)]),
+                                     "context-401-AUTHENTICATION_REQUIRED")
+        self.assertPublished(self.http.get("/auth/context/", secure=True), "context-401-AUTHENTICATION_REQUIRED")
+
+    def test_facts_that_the_contract_cannot_carry_are_inconsistent(self):
+        for changes in ({"member_revision": 0}, {"member_role": "ADMIN"}, {"member_role": ""},
+                        {"member_organization_name": " "}):
+            with self.subTest(changes):
+                self.assertPublished(self.answer([self.row(self.ACTIVE, **changes)]),
+                                     "context-503-CONTEXT_INCONSISTENT")
+
+    def test_a_policy_fails_closed(self):
+        def broken(_):
+            raise RuntimeError("synthetic")
+
+        for policy, name in ((lambda _: None, "context-403-CONTEXT_ACCESS_DENIED-with-binding"),
+                             (broken, "context-500-INTERNAL_ERROR"), (lambda _: True, "context-200-activeReviewer")):
+            with self.subTest(name), override_settings(ORGANIZATION_CONTEXT_POLICY=policy):
+                self.assertPublished(self.answer([self.row(self.ACTIVE)]), name)
+        self.assertIsNone(settings.ORGANIZATION_CONTEXT_POLICY)
+
+    def test_hints_framework_errors_and_outages(self):
+        hinted = self.answer([self.row(self.ACTIVE)], "/auth/context/?organization_id=foreign&adminGrant=true",
+                             HTTP_X_ORGANIZATION_ID="foreign", HTTP_X_ROLE="ADMIN", HTTP_ACCEPT="text/html")
+        self.assertPublished(hinted, "context-200-activeReviewer")
+        self.assertPublished(self.answer(InterfaceError("synthetic")), "context-503-CONTEXT_UNAVAILABLE")
+        # The contract of this route has no 400.
+        self.assertEqual(self.http.get("/auth/context/", secure=True, HTTP_HOST="foreign.invalid").json(),
+                         PUBLISHED["context-500-INTERNAL_ERROR"]["body"])
+        with mock.patch("django.middleware.common.CommonMiddleware.process_request", side_effect=KeyError("x")):
+            self.assertPublished(self.http.get("/auth/context/", secure=True), "context-500-INTERNAL_ERROR")
+        self.assertEqual(self.http.post("/auth/context/", secure=True, HTTP_ORIGIN=ORIGIN,
+                                        HTTP_X_CSRFTOKEN=self.token).status_code, 405)
+
+    def test_the_resolver_takes_no_claim_and_no_other_input(self):
+        cases = load("examples/invalid/ResolverInput.json")["cases"]
+        self.assertEqual(len(cases), 7)
+        for case in cases:
+            value = dict(case["value"])
+            if "requiresQualifiedPerson" in value:
+                value["requires_qualified_person"] = value.pop("requiresQualifiedPerson")
+            with self.subTest(case["id"]), self.assertRaises((TypeError, ValueError)):
+                TrustedContext(RequestFactory().get("/")).resolve(Phase(value.pop("phase")), **value)
+
+    def test_the_resolver_uses_the_words_of_its_contract(self):
+        published = load("contracts/internal/ic-ep04-061.v1.schema.json")["$defs"]
+        self.assertEqual([str(phase) for phase in Phase], published["input"]["properties"]["phase"]["enum"])
+        resolved, deny, unknown = published["result"]["anyOf"]
+        self.assertEqual([str(reason) for reason in Reason],
+                         deny["properties"]["reason"]["enum"] + unknown["properties"]["reason"]["enum"])
+        self.assertEqual([str(outcome) for outcome in Outcome],
+                         [item["properties"]["outcome"]["const"] for item in (resolved, deny, unknown)])
 
 
 class SignInRequest(SessionRouteCase):

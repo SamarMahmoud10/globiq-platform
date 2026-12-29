@@ -22,7 +22,7 @@ from .middleware import CSRF_COOKIE, SESSION_COOKIE, permit_cookies
 
 logger = logging.getLogger(__name__)
 EXPECTED_BINDING = "HTTP_X_GLOBIQ_EXPECTED_SESSION_BINDING"
-# IC-EP01-SESSION v3.1.0. The status, code and message of every refusal under /auth/.
+# IC-EP01-SESSION v3.1.0 and IC-EP03-CONTEXT v1.1.0. The status, code and message of every refusal under /auth/.
 REFUSALS = {
     "INVALID_REQUEST": (400, "The request is not valid."),
     "AUTHENTICATION_FAILED": (401, "Email or password is not correct."),
@@ -32,6 +32,9 @@ REFUSALS = {
     "RATE_LIMITED": (429, "Too many attempts. Try again later."),
     "INTERNAL_ERROR": (500, "An unexpected error occurred."),
     "IDENTITY_UNAVAILABLE": (503, "The identity service is temporarily unavailable."),
+    "CONTEXT_ACCESS_DENIED": (403, "Access to the requested context is denied."),
+    "CONTEXT_UNAVAILABLE": (503, "Organization context is temporarily unavailable."),
+    "CONTEXT_INCONSISTENT": (503, "The current workspace context cannot be safely resolved."),
 }
 
 
@@ -64,10 +67,11 @@ class IdentityView(APIView):
 
 
 class SessionView(APIView):
-    """The base of the four session routes: the answers of IC-EP01-SESSION, and no others."""
+    """The base of the five /auth/ routes: the answers of their contracts, and no others."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    outage = "IDENTITY_UNAVAILABLE"
 
     def perform_authentication(self, request):
         # Each route decides about the session itself, in the order of its contract.
@@ -90,7 +94,7 @@ class SessionView(APIView):
         if isinstance(exc, RateLimited):
             return refusal("RATE_LIMITED", {"Retry-After": str(exc.retry_after)})
         if isinstance(exc, DatabaseLayerError):
-            return refusal("IDENTITY_UNAVAILABLE")
+            return refusal(self.outage)
         # The type only: a message could carry an address or a credential.
         logger.error("Unexpected failure of a session route: %s", type(exc).__name__)
         return refusal("INTERNAL_ERROR")

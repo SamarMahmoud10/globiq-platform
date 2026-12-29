@@ -7,7 +7,8 @@ from .attempts import from_trusted_proxy
 
 SESSION_COOKIE = settings.SESSION_COOKIE_NAME
 CSRF_COOKIE = settings.CSRF_COOKIE_NAME
-SESSION_ROUTES = {"/auth/csrf/", "/auth/login/", "/auth/session/", "/auth/logout/"}
+CONTEXT_ROUTE = "/auth/context/"
+SESSION_ROUTES = {"/auth/csrf/", "/auth/login/", "/auth/session/", "/auth/logout/", CONTEXT_ROUTE}
 _PERMITTED = "_globiq_permitted_cookies"
 
 
@@ -44,15 +45,17 @@ class SessionBoundary:
                 response.cookies.pop(name, None)
         if request.path_info.startswith("/auth/"):
             if request.path_info in SESSION_ROUTES:
-                response = self._session_answer(response)
+                response = self._session_answer(response, request.path_info)
             patch_cache_control(response, no_store=True)
             patch_vary_headers(response, ("Cookie",))
         return response
 
     @staticmethod
-    def _session_answer(response):
+    def _session_answer(response, route):
         """An error that Django made outside a route still gets the answer of the contract."""
-        code = {400: "INVALID_REQUEST", 500: "INTERNAL_ERROR"}.get(response.status_code)
+        # The context contract declares no 400.
+        invalid = "INTERNAL_ERROR" if route == CONTEXT_ROUTE else "INVALID_REQUEST"
+        code = {400: invalid, 500: "INTERNAL_ERROR"}.get(response.status_code)
         if code is None or response.headers.get("Content-Type") == "application/json":
             return response
         from .views import refusal  # The views import the cookie names from here.
