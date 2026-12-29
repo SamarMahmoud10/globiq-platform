@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import DatabaseError
+from django.db import Error as DatabaseLayerError
 from rest_framework import serializers
 from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.response import Response
@@ -51,7 +51,7 @@ class MembershipView(IdentityView):
             return Response({"detail": "Operation unavailable."}, status=404)
         if isinstance(exc, services.Conflict):
             return Response({"detail": "Current state does not allow this operation."}, status=409)
-        if isinstance(exc, (DatabaseError, services.AuthorityUnavailable)):
+        if isinstance(exc, (DatabaseLayerError, services.AuthorityUnavailable)):
             return Response({"detail": "Membership operation unavailable."}, status=503)
         return super().handle_exception(exc)
 

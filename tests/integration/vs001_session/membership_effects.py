@@ -202,6 +202,10 @@ class EffectTime(Workspace):
     def assertNothing(self, reply, before, status=401):
         self.assertEqual(reply.status_code, status)
         self.assertEqual(set(reply.json()), {"detail"})
+        if status == 401:
+            self.assertEqual(reply.json(), {"detail": "Authentication credentials were not provided."})
+            self.assertEqual(reply["WWW-Authenticate"], "Session")
+        self.assertFalse(reply.cookies)
         self.assertEqual(self.facts(), before)
 
     def assertOnce(self, reply, before):
@@ -344,6 +348,15 @@ class EffectTime(Workspace):
             [reply] = self.contend(last_lock, run, meanwhile=note)
             self.assertOnce(reply, before)
             self.assertGreater(MembershipEvent.objects.latest("pk").occurred_at, released[0])
+        # An insert waiting on a unique key can be the last wait, after all explicit locks.
+        admin = self.client(self.b)
+        released = []
+        [reply] = self.contend(
+            lambda: Organization.objects.create(name="other", slug="contended"),
+            lambda: self.post(admin, "/membership/organizations/", {"name": "second", "slug": "contended"}),
+            meanwhile=note, abandon=True)
+        self.assertEqual(reply.status_code, 201)
+        self.assertGreater(MembershipEvent.objects.latest("pk").occurred_at, released[0])
 
 
 class ContextAnswers(Workspace):

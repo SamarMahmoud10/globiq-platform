@@ -1,5 +1,6 @@
 """Local, synthetic PostgreSQL 17 checks. Never connects to a supplied database or calls a CI runner."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 import secrets
 import socket
@@ -218,7 +219,8 @@ RUNTIME_GRANTS = f"""
 """
 
 
-def membership_exercises():
+@contextmanager
+def membership_suite():
     """Every membership race and context answer, under a role with the rights of the hosted runtime."""
     import unittest
 
@@ -278,13 +280,20 @@ def membership_exercises():
             suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
                 type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
         with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):
-            outcome = unittest.TextTestRunner(verbosity=2).run(suite)
-        if not outcome.wasSuccessful() or outcome.skipped or outcome.testsRun != EXERCISES:
-            raise AssertionError(f"membership exercises: {outcome}")
-        print(f"LOCAL_DEVELOPER_CHECK: {outcome.testsRun} membership and context exercises passed", flush=True)
+            yield suite
     finally:
         connection.close()
         connection.settings_dict["OPTIONS"] = {}
+
+
+def membership_exercises():
+    import unittest
+
+    with membership_suite() as suite:
+        outcome = unittest.TextTestRunner(verbosity=2).run(suite)
+    if not outcome.wasSuccessful() or outcome.skipped or outcome.testsRun != EXERCISES:
+        raise AssertionError(f"membership exercises: {outcome}")
+    print(f"LOCAL_DEVELOPER_CHECK: {outcome.testsRun} membership and context exercises passed", flush=True)
 
 
 def main():

@@ -21,7 +21,8 @@ EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
 ADMIN = "admin_now(context, actor_id, org_id)\n"
 # The check after the effect, removed from each of the four functions.
 UNCHECKED_EFFECT = [
-    (COMMANDS, '"adminGrant": True})\n            actor_now(request, actor_id)\n', '"adminGrant": True})\n'),
+    (COMMANDS, "            check_session()  # The slug insert may have waited.\n", ""),
+    (COMMANDS, '"adminGrant": True})\n            check_session()\n', '"adminGrant": True})\n'),
     (COMMANDS, f'"role": role}})\n            {ADMIN}', '"role": role})\n'),
     (COMMANDS, 'str(invitation.pk)})\n            qualified()\n', 'str(invitation.pk)})\n'),
     (COMMANDS, f'after=state(member))\n    {ADMIN}', 'after=state(member))\n'),
@@ -34,12 +35,12 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         "test_expiry_while_an_insert_waits_for_the_same_company_name"]),
     "checks only before the wait": ([
         *UNCHECKED_EFFECT,
-        (COMMANDS, f"{LOCK_ENROLLMENT}            actor_now(request, actor_id)\n",
-         f"            actor_now(request, actor_id)\n{LOCK_ENROLLMENT}"),
+        (COMMANDS, f"{LOCK_ENROLLMENT}            check_session()\n",
+         f"            check_session()\n{LOCK_ENROLLMENT}"),
         (COMMANDS, f"            org = locked_org(org_id)\n            issuer = {ADMIN}",
          f"            issuer = {ADMIN}            org = locked_org(org_id)\n"),
         (COMMANDS, '            org = locked_org(candidate["organization_id"])\n',
-         '            actor_now(request, actor_id)\n            org = locked_org(candidate["organization_id"])\n'),
+         '            check_session()\n            org = locked_org(candidate["organization_id"])\n'),
         (COMMANDS, "now = qualified()", "now = database_now()"),
         (COMMANDS, "    org = locked_org(org_id)\n    member = ", f"    {ADMIN}    org = locked_org(org_id)\n    member = "),
         (COMMANDS, f"    ).first()\n    {ADMIN}", "    ).first()\n"),
@@ -48,7 +49,7 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
                                        [EXPIRY]),
     "transaction clock for audit times": ([(CLOCK, "SELECT clock_timestamp()", "SELECT CURRENT_TIMESTAMP")],
                                           ["test_audit_time_is_the_database_clock_after_the_wait"]),
-    "404 for an ended session": ([(COMMANDS, "        raise SessionEnded\n    if", "        raise Denied\n    if"),
+    "404 for an ended session": ([(COMMANDS, "            raise SessionEnded\n        if", "            raise Denied\n        if"),
                                   (COMMANDS, "        raise SessionEnded\n    actor", "        raise Denied\n    actor")],
                                  [EXPIRY]),
     "another membership accepted": ([(RESOLVER, "if self._origin is not None and self._origin != origin:", "if False:")],
@@ -83,9 +84,9 @@ def one(name):
         import developer_postgres
         if not Path(developer_postgres.__file__).is_relative_to(copy):
             raise SystemExit("The copy was not used")
-        unnoticed, run = [], unittest.TextTestRunner.run
+        unnoticed = []
 
-        def chosen(runner, suite):
+        def chosen(suite):
             import membership_effects
             cases = {case._testMethodName: case for case in suite}
             every = membership_effects.COMMANDS
@@ -94,14 +95,13 @@ def one(name):
                 for command in every if test == EXPIRY else (None,):
                     if command:
                         membership_effects.EffectTime.each.__defaults__ = ((command,),)
-                    result = run(runner, unittest.TestSuite([type(cases[test])(test)]))
+                    result = unittest.TextTestRunner().run(unittest.TestSuite([type(cases[test])(test)]))
+                    if result.testsRun != 1 or result.errors or result.skipped:
+                        raise RuntimeError(f"Invalid mutation run: {test}, {command}")
                     if not result.failures:
                         unnoticed.append((test, command))
                 membership_effects.EffectTime.each.__defaults__ = (every,)
-            developer_postgres.EXERCISES = result.testsRun
-            return unittest.TestResult()
 
-        unittest.TextTestRunner.run = chosen
         local = developer_postgres.local
         local.STATE = copy / "state"
         local.CLUSTER = local.STATE / "pgdata"
@@ -111,9 +111,8 @@ def one(name):
         with local.database(port):
             from django.db import connections
             try:
-                developer_postgres.membership_exercises()
-            except AssertionError:
-                pass  # The empty result of chosen(). What counts is unnoticed.
+                with developer_postgres.membership_suite() as suite:
+                    chosen(suite)
             finally:
                 connections.close_all()
     return unnoticed

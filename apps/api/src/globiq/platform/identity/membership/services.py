@@ -10,7 +10,7 @@ from django.db import IntegrityError, connections, transaction
 from ...authorization.trusted_context import NOT_AUTHENTICATED, Outcome, Phase, TrustedContext
 from ..clock import database_now
 from ..models import AccountSecurity
-from ..services import resolve
+from ..services import resolve, session_digest
 from .models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent,
     MembershipStatus, Organization, Role,
@@ -56,10 +56,22 @@ def users_locked(*ids):
 
 def actor_now(request, expected):
     current = resolve(request)
-    if current is None:
-        raise SessionEnded
-    if current[1].user_id != expected:
+    if current is None or current[1].user_id != expected:
         raise Denied
+
+
+def session_guard(request, actor_id):
+    """Bootstrap and acceptance have no initial membership. Pin their sign-in instead."""
+    original = session_digest(request)
+
+    def check():
+        current = resolve(request)
+        if current is None or not original or session_digest(request) != original:
+            raise SessionEnded
+        if current[1].user_id != actor_id:
+            raise Denied
+
+    return check
 
 
 def admin_now(context, actor_id, org_id, phase=Phase.UNDER_LOCK):
@@ -108,41 +120,43 @@ def state(member):
     return {"status": member.status, "role": member.role, "revision": member.revision}
 
 
-def audit(org, actor, action, target, now, *, before=None, after=None):
+def audit(org, actor, action, target, *, before=None, after=None):
     MembershipEvent.objects.create(
         organization=org, actor_id=actor, action=action, target=target,
-        before=before or {}, after=after or {}, occurred_at=now,
+        before=before or {}, after=after or {}, occurred_at=database_now(),
     )
 
 
 def create_organization(request, actor_id, *, name, slug):
+    check_session = session_guard(request, actor_id)
     if not settings.SYNTHETIC_ORG_BOOTSTRAP:
         raise Denied
     try:
         with transaction.atomic():
             users_locked(actor_id)
             enrollment = FounderBootstrap.objects.select_for_update().filter(user_id=actor_id).first()
-            actor_now(request, actor_id)
+            check_session()
             if enrollment is None:
                 raise Denied
             if enrollment.organization_id is not None:
                 org = locked_org(enrollment.organization_id)
-                actor_now(request, actor_id)
+                check_session()
                 active_admin(org, actor_id)
                 if (org.name, org.slug) != (name, slug):
                     raise Conflict
+                check_session()
                 return org, False
             if Membership.objects.filter(user_id=actor_id, status=MembershipStatus.ACTIVE).exists():
                 raise Conflict
-            now = database_now()
             org = Organization.objects.create(name=name, slug=slug)  # Waits for another use of the slug.
+            check_session()  # The slug insert may have waited.
             member = Membership.objects.create(organization=org, user_id=actor_id,
                                                status=MembershipStatus.ACTIVE, role=Role.CONTRIBUTOR)
             AdminGrant.objects.create(membership=member)
             enrollment.organization = org
             enrollment.save(update_fields=["organization"])
-            audit(org, actor_id, "BOOTSTRAP", member.pk, now, after={**state(member), "adminGrant": True})
-            actor_now(request, actor_id)
+            audit(org, actor_id, "BOOTSTRAP", member.pk, after={**state(member), "adminGrant": True})
+            check_session()
             return org, True
     except IntegrityError as exc:
         conflict_for(exc, MEMBER_CONSTRAINTS | {"identity_unique_org_slug"})
@@ -179,7 +193,7 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
                 issuer_id=issuer.membership_id, organization=org, recipient_id=recipient_id, role=role,
                 digest=token_digest(raw), expires_at=now + INVITATION_LIFETIME,
             )
-            audit(org, actor_id, "INVITE", invitation.pk, now, after={"recipientId": recipient_id, "role": role})
+            audit(org, actor_id, "INVITE", invitation.pk, after={"recipientId": recipient_id, "role": role})
             admin_now(context, actor_id, org_id)
             return invitation, raw
     except IntegrityError as exc:
@@ -188,6 +202,7 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
 
 def accept(request, actor_id, *, invitation_token):
     # Scope the lookup to the authenticated recipient. No public existence probe.
+    check_session = session_guard(request, actor_id)
     key = token_digest(invitation_token)
     candidate = Invitation.objects.filter(digest=key, recipient_id=actor_id).values(
         "id", "organization_id", "issuer_id", "issuer__user_id",
@@ -208,7 +223,7 @@ def accept(request, actor_id, *, invitation_token):
 
             def qualified():
                 """The recipient's session, the issuer's authority and the invitation's deadline, now."""
-                actor_now(request, actor_id)
+                check_session()
                 issuer = active_admin(org, issuer_id)
                 if issuer.pk != invitation.issuer_id or not usable(users[issuer_id]):
                     raise Denied
@@ -230,7 +245,7 @@ def accept(request, actor_id, *, invitation_token):
             )
             invitation.closed_at = now
             invitation.save(update_fields=["closed_at"])
-            audit(org, actor_id, "ACCEPT", member.pk, now,
+            audit(org, actor_id, "ACCEPT", member.pk,
                   after={**state(member), "invitationId": str(invitation.pk)})
             qualified()
             return member
@@ -253,7 +268,6 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         pk=member_id, organization=org, user_id=target_user,
     ).first()
     admin_now(context, actor_id, org_id)
-    now = database_now()
     if member is None or AdminGrant.objects.filter(membership=member, revoked_at__isnull=True).exists():
         # Every active admin-holder uses a separate secure path, including the
         # last admin. No routine operation may remove their authority.
@@ -265,6 +279,7 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         if member.status != MembershipStatus.ACTIVE or not usable(users[target_user]):
             raise Denied
         if member.role == role:
+            admin_now(context, actor_id, org_id)
             return member
         member.role = role
         action = "ROLE_CHANGE"
@@ -279,6 +294,6 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         raise Denied
     member.revision += 1
     member.save(update_fields=["status", "role", "revision"])
-    audit(org, actor_id, action, member.pk, now, before=before, after=state(member))
+    audit(org, actor_id, action, member.pk, before=before, after=state(member))
     admin_now(context, actor_id, org_id)
     return member
