@@ -64,6 +64,8 @@ WP-M2-03 owns the increment 3 membership work. In `membership/services.py`, `cre
 
 Require PostgreSQL barriers for each command and both orders of sign-out, expiry, revocation and account lock. Cross the deadline during a wait, inject audit failure, test a confirmed rollback retry and an uncertain commit. Prove zero partial effects and no loss of a winning committed effect. Record the ET-01 through ET-06 evidence and hosted run IDs before closing these criteria. This audit implements no increment 3 work.
 
+**Increment 3 update.** The membership commands now do this. See [WP-M2-03](wp-m2-03-vs-001-membership-context.md) for the local results and what hosted CI still has to show. The criteria stay open until then.
+
 ### S1 and worker callers
 
 * O23 internal `request_comparison` calls `_request_comparison`. Direct test callers are M3-08 comparison_cases and s2_cases, M4-01 freshness_cases and M4-02 recheck_cases. Inherited S1 helpers also reach M3-12 and M4-03. With no extra rights tuple, S1 previously skipped the check after the sequence lock. It now repeats qualified context including links._session and resolve after that wait and checks again before disclosure inside the transaction. M3-08 covers loss of authority and rollback. Its hosted proof remains outstanding.
