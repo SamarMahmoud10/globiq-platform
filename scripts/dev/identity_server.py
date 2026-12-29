@@ -68,17 +68,17 @@ def seed():
 
     if EmailCredential.objects.exists():
         return
-    password = secrets.token_urlsafe(18)
+    generated = secrets.token_urlsafe(18)
     ids = {}
     for name in ACCOUNTS:
-        token = email_accounts.provision(f"{name}@example.test", password)
+        token = email_accounts.provision(f"{name}@example.test", generated)
         if name != "pending":
             ids[name] = email_accounts.verify(token)
     services.set_account_lock(ids["locked"], locked=True)
     get_user_model().objects.filter(pk=ids["inactive"]).update(is_active=False)
     (STATE / "accounts.json").write_text(json.dumps({
         "note": "Synthetic accounts of this machine. sara and omar can sign in; the others are refused.",
-        "password": password, "emails": [f"{name}@example.test" for name in ACCOUNTS],
+        "password": generated, "emails": [f"{name}@example.test" for name in ACCOUNTS],
     }, indent=2), encoding="utf-8")
 
 
