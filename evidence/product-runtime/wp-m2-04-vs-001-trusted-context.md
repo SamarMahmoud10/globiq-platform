@@ -12,6 +12,10 @@ Contract: IC-EP04-061 v1.0.0. Code: `apps/api/src/globiq/platform/authorization/
 * A database error is `UNKNOWN`, never a missing right. `RESOLVED` is not a permission: each owner still decides.
 * It is used by `GET /auth/context/` and by the invite, role, suspend and remove commands. Creating an organization and accepting an invitation start without a membership, so they repeat the session and account check instead. The older `resolve()` and `AuthorizationPort` are unchanged; moving their callers is GO 2.
 
+## Follow-up audit
+
+A failed first resolution leaves no actor to reuse under lock. Repeating INITIAL cannot replace a previously resolved membership. A second valid sign-in for the same user cannot replace the original grant. These cases ran with PostgreSQL, alongside live role and revision changes, actor removal and replacement, concurrent snapshot changes and unavailable authority. Malformed bindings return SESSION_INVALID without reaching a policy or sending a binding. Both the local results and outstanding hosted gates are recorded in the [membership audit](wp-m2-03-vs-001-membership-context.md).
+
 ## Criteria of US-061
 
 | Criterion | Local check |

@@ -11,7 +11,26 @@ Branch `feat/vs-001-authenticated-workspace`, on `6a099dc`. Contract: VS-001 v1.
 * Invitation deadlines, effect times and audit times come from `clock_timestamp()` after the last lock.
 * A command whose session or account ended while it waited answers 401 (AC-EP04-061-05) with the existing `{"detail"}` body of the membership routes. **It answered 404 before.** Other modules keep their 404.
 
-## Results
+## Follow-up audit for Draft #103
+
+The seven commits through `0ac8749` reproduced 30 contract tests, 383 HTTP checks, 22 PostgreSQL exercises and 36 account and migration assertions. The following supersedes the initial test counts and policy note for the audited code. These are local developer checks with synthetic data.
+
+| Command in the existing API environment | Result |
+| --- | --- |
+| `python -m unittest discover -s tests/integration/vs001_session` | 31 passed. All 11 published context examples traverse the route, including both conditional 403 variants. |
+| `python tests/integration/vs001_session/developer_postgres.py` | 403 HTTP checks with the added opening session read, 22 membership and context exercises in 59.949 s, 36 account and migration checks. Sign-out audit rollback, concurrent sign-out, expiry, retired address reservation and model drift checks passed. |
+| `python tests/integration/vs001_session/deliberate_defects.py` | 9/9 detected on disposable copies. Setup assertions, skips and test errors cannot count as detection. |
+| Hosted runners for WP-M2-03 and WP-M2-04 | Both returned BLOCKED_ENV (exit 2) locally. Hosted execution on this head is NOT_RUN. |
+
+**Owner decision.** VS-001 adds no production restriction policy. The normal route serves a verified active context or 200 NO_ACTIVE_MEMBERSHIP for absent, suspended or removed membership. Invalid sessions and ineligible accounts receive 401. A database outage or inconsistent authority yields 503. Unexpected failures yield 500. No error here writes cookies or discloses an organization. Every 200 has the verified binding.
+
+**Conditional coverage.** The default policy is absent. Only the local seed and isolated tests install an explicit user rule. A verified denial returns the bound 403. A test-only DRF permission denies before user resolution for the unbound 403. Both paths run through the URL and middleware, with database-backed clients as well as contract fixtures. An indeterminate policy result returns 503. An unexpected policy exception returns 500. Neither is permission. An unbound denial cannot confirm a restricted workspace. See [the entry chain](../../apps/api/SESSION_API.md).
+
+**Effect time.** Bootstrap and acceptance now pin the original sign-in even without an initial membership. Audit timestamps are sampled after the mutation, including a contended slug insert. The six command exercises check the original membership 401 detail and Session challenge with no cookie write. Unrelated users of actor_now retain the original Denied contract. The confirmed rollback and simulated lost reply remain different tests. The local account-lock exercise and administrative changes are synthetic owner interventions as detailed below.
+
+**CI budget.** The membership job has 15 minutes for setup, migrations and all 31 cases. The authorization job has 12 cases. The previous [membership run](https://github.com/globiqq/globiq-platform/actions/runs/52575126831/job/162677194020) took 56 seconds before this expansion. Local timing uses synthetic low-cost hashes for the membership exercises, unlike hosted authentication. It cannot establish the hosted runtime. Check the final run duration and all case counts before acceptance. No workflow timeout or CI guard changed.
+
+## Initial results at 0ac8749
 
 Python 3.13.2, Django 5.2.19, PostgreSQL 17 on Windows, 2026-12-29.
 
@@ -64,7 +83,7 @@ Unless the row says otherwise, it ran for all six commands (create an organizati
 
 ## Outstanding gates
 
-1. **No approved policy restricts a member.** The route reads an optional rule from `ORGANIZATION_CONTEXT_POLICY`, which is `None`. The 403 therefore never happens in the product today. Who may exclude a session, and where that is stored, needs a decision.
+1. **Conditional only.** The owner decision above settles the scope for VS-001. Any future production restriction needs separate authorization.
 2. Hosted CI on the final head, with its run ID.
 3. **Worker authority, AC-011-15 and US-070: open and unchanged.** `extraction_jobs.py` still requires the live session of the requester. Nothing here changes it.
 4. No product command revokes an Admin Grant. The tests do it as the owner of the tables. A future command must take the organization lock, or a revocation could commit between the last check and the commit.
