@@ -22,6 +22,7 @@ from globiq.platform.identity.membership.models import AdminGrant, Membership, O
 from globiq.platform.identity.membership.services import change_member, users_locked
 from globiq.platform.identity.models import AccountSecurity
 from globiq.platform.identity.services import revoke_all
+from sign_in_fixture import enrolled
 from wp_m2_01 import RUNNER
 
 from fixture_adapter import CASE, COMPARISON, DATA, FOREIGN_CASE, FOREIGN_ORG, ORG
@@ -65,7 +66,7 @@ class AuthorizationCases(unittest.TestCase):
         client = Client(enforce_csrf_checks=True)
         csrf = client.get("/auth/csrf/", secure=True).json()["csrfToken"]
         response = client.post(
-            "/auth/login/", {"username": f"synthetic-m204-{name}", "password": CREDENTIAL},
+            "/auth/login/", {"email": enrolled(f"synthetic-m204-{name}"), "password": CREDENTIAL},
             secure=True, content_type="application/json", HTTP_ORIGIN="https://testserver",
             HTTP_X_CSRFTOKEN=csrf,
         )

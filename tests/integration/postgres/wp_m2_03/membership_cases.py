@@ -17,6 +17,7 @@ from globiq.platform.identity.membership import services
 from globiq.platform.identity.membership.models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent, Organization, Role,
 )
+from sign_in_fixture import enrolled
 from wp_m2_01 import RUNNER
 
 ACCOUNTS = ("synthetic-founder-a", "synthetic-founder-b", "synthetic-invitee", "synthetic-outsider")
@@ -63,7 +64,7 @@ class MembershipCases(unittest.TestCase):
     def login(self, uid):
         name = next(name for name, pk in self.ids.items() if pk == uid)
         client = Client(enforce_csrf_checks=True)
-        result = self.post(client, "/auth/login/", {"username": name, "password": FIXTURE_CREDENTIAL})
+        result = self.post(client, "/auth/login/", {"email": enrolled(name), "password": FIXTURE_CREDENTIAL})
         self.assertEqual(result.status_code, 204)
         return client
 

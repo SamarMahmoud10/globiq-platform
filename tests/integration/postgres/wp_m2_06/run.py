@@ -127,6 +127,7 @@ def proof(cluster):
             for org in (ORG, FOREIGN_ORG)
         )
         before = product_state()
+        identity_runner.sign_in_fixture.clear()
         call_command("migrate", "identity", MIGRATIONS[1], interactive=False, verbosity=0)
         need(not INTENT_TABLES & set(connection.introspection.table_names()) and before == product_state(),
              "Empty reversal altered prerequisite product records or failed to remove empty tables")
@@ -147,6 +148,7 @@ def proof(cluster):
 
         historical, current = evidence(), product_state()
         need(all(historical), "Populated migration guard fixture is missing")
+        identity_runner.sign_in_fixture.clear()
         try:
             call_command("migrate", "identity", MIGRATIONS[1], interactive=False, verbosity=0)
         except RuntimeError as exc:

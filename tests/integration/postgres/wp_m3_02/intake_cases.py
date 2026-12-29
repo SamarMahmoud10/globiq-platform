@@ -27,6 +27,7 @@ from globiq.platform.identity.membership.models import AdminGrant, Membership, O
 from globiq.platform.identity.membership.services import Denied
 from globiq.platform.identity.models import AccountSecurity
 from globiq.platform.identity.services import revoke_all
+from sign_in_fixture import enrolled
 from wp_m2_01 import RUNNER
 
 BASE = "/api/v1/"
@@ -71,7 +72,7 @@ class IntakeCases(unittest.TestCase):
     def login(self, actor):
         client = Client(enforce_csrf_checks=True)
         response = client.post(
-            "/auth/login/", {"username": self.actors[actor].user.username, "password": LOGIN_VALUE},
+            "/auth/login/", {"email": enrolled(self.actors[actor].user.username), "password": LOGIN_VALUE},
             secure=True, content_type="application/json", HTTP_ORIGIN="https://testserver",
             HTTP_X_CSRFTOKEN=self.csrf(client),
         )
