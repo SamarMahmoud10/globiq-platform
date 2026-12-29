@@ -75,11 +75,11 @@ class Browser:
         return status, body["error"]["code"] if body else None
 
 
-def main():
+def main(state=ROOT / ".devenv/identity-server", port=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8000)
-    port = parser.parse_args().port
-    accounts = json.loads((ROOT / ".devenv/identity-server/accounts.json").read_text(encoding="utf-8"))
+    port = port or parser.parse_args().port
+    accounts = json.loads((state / "accounts.json").read_text(encoding="utf-8"))
     password = accounts["password"]
     network = f"2001:db8:{secrets.token_hex(2)}:{secrets.token_hex(2)}::"
 

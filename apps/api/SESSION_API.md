@@ -51,11 +51,24 @@ The web app must reach `/auth` through its own HTTPS origin. For Vite, the setti
 ```js
 server: {
   https: { /* a local certificate */ },
-  proxy: { '/auth': { target: 'http://127.0.0.1:8000', changeOrigin: false, xfwd: true } },
+  proxy: { '/auth': {
+    target: 'http://127.0.0.1:8000', changeOrigin: false, xfwd: false,
+    configure(proxy) {
+      proxy.on('proxyReq', (out, req) => {
+        for (const name of out.getHeaderNames()) {
+          if (name === 'forwarded' || name.startsWith('x-forwarded-')) out.removeHeader(name)
+        }
+        out.setHeader('X-Forwarded-For', req.socket.remoteAddress)
+        out.setHeader('X-Forwarded-Proto', req.socket.encrypted ? 'https' : 'http')
+      })
+    },
+  } },
 }
 ```
 
-`changeOrigin: false` keeps the `Host` of the page, which the CSRF check compares with `Origin`. `xfwd: true` sends `X-Forwarded-Proto: https`; without it the server answers with a redirect. Open the app at `https://localhost:<port>`. The headers were checked with a script that plays the proxy. **This Vite configuration itself was not run**, and `apps/web` is not changed here: Frontend Engineering owns it.
+`changeOrigin: false` keeps the `Host` of the page, which the CSRF check compares with `Origin`. The proxy must replace forwarded headers from the client using its own socket. Only trusted peers may report HTTPS. Combined protocol values are discarded. Keep the upstream private. Local loopback trust assumes a single-user development machine. This proxy configuration was exercised with Vite 5.4.21 over loopback TLS and Django WSGI. The actual frontend and browser remain untested.
+
+Run `python tests/integration/vs001_session/developer_postgres.py` in the existing API environment for a fresh temporary PostgreSQL 17 cluster, HTTP smoke and separate account, race and migration checks. It deletes only its temporary data. No hosted runner is invoked.
 
 ## Deployment settings
 
@@ -67,7 +80,7 @@ Rotating `GLOBIQ_SECRET_KEY` ends every session and restarts the attempt counter
 
 ## Accounts from before email sign-in
 
-Migration 0018 adds tables only. It copies no address, because no stored address was ever verified. Until an account is enrolled, it cannot sign in, and every session from before the migration is refused.
+Migration 0018 adds the email and attempt tables, adds a nullable unique binding to session grants and widens security event actions. It copies no address, because no stored address was ever verified. Until an account is enrolled, it cannot sign in, and every session from before the migration is refused.
 
 ```sh
 python manage.py email_accounts report                       # user numbers and states, never an address

@@ -10,6 +10,8 @@ server. Stop it with Ctrl+C. The steps for the browser are in apps/api/SESSION_A
 This is a development aid. It is not product evidence: that comes from the hosted PostgreSQL suites.
 """
 import argparse
+from contextlib import contextmanager
+import csv
 import json
 import os
 from pathlib import Path
@@ -82,6 +84,51 @@ def seed():
     }, indent=2), encoding="utf-8")
 
 
+def private_state():
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        # chmod cannot restrict Windows ACLs. Remove inherited access before writing any secret.
+        line = subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"], text=True)
+        sid = next(csv.reader([line.strip()]))[1]
+        subprocess.run(["icacls", str(STATE), "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"],
+                       check=True, stdout=subprocess.DEVNULL)
+    else:
+        STATE.chmod(0o700)
+
+
+@contextmanager
+def database(port, seconds=3600):
+    """One private loopback cluster for the duration of this developer process."""
+    private_state()
+    for name in [name for name in os.environ if name.startswith("PG") or name == "DATABASE_URL"]:
+        del os.environ[name]
+    start_database(port)
+    try:
+        os.environ.update({
+            "DJANGO_SETTINGS_MODULE": "globiq.config.local_synthetic", "GLOBIQ_ENV": "local-synthetic",
+            "GLOBIQ_SECRET_KEY": kept_secret("secret-key"), "GLOBIQ_ALLOWED_HOSTS": "localhost,127.0.0.1",
+            "GLOBIQ_TRUSTED_PROXIES": "127.0.0.1/32,::1/128", "GLOBIQ_LOCAL_DB_PORT": str(port),
+            "GLOBIQ_LOCAL_DB_PASSWORD": kept_secret("db-password"),
+            "GLOBIQ_LOCAL_SESSION_SECONDS": str(seconds),
+        })
+        sys.path.insert(0, str(ROOT / "apps/api/src"))
+        import psycopg
+        with psycopg.connect(host="127.0.0.1", port=port, user=USER, dbname="postgres",
+                             password=os.environ["GLOBIQ_LOCAL_DB_PASSWORD"], autocommit=True) as server:
+            directory = Path(server.execute("SHOW data_directory").fetchone()[0])
+            if not directory.samefile(CLUSTER):
+                sys.exit("BLOCKED_ENV: unexpected PostgreSQL cluster")
+            if server.execute("SELECT 1 FROM pg_database WHERE datname=%s", (DATABASE,)).fetchone() is None:
+                server.execute(f"CREATE DATABASE {DATABASE}")
+        import django
+        from django.core.management import call_command
+        django.setup()
+        call_command("migrate", interactive=False, verbosity=0)
+        yield
+    finally:
+        stop_database()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8000)
@@ -91,37 +138,19 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.session_seconds <= 3600:
         parser.error("--session-seconds must be 1 to 3600")
+    if STATE.is_symlink() or STATE.is_junction() or CLUSTER.is_symlink() or CLUSTER.is_junction():
+        parser.error("Refusing redirected local database storage")
+    if not 1 <= args.db_port <= 65535 or not 1 <= args.port <= 65535:
+        parser.error("Ports must be in 1..65535")
     stop_database()
     if args.reset and STATE.exists():
         shutil.rmtree(STATE)
-    STATE.mkdir(parents=True, exist_ok=True)
-    for name in [name for name in os.environ if name.startswith("PG") or name == "DATABASE_URL"]:
-        del os.environ[name]
-    start_database(args.db_port)
-    try:
-        os.environ.update({
-            "DJANGO_SETTINGS_MODULE": "globiq.config.local_synthetic", "GLOBIQ_ENV": "local-synthetic",
-            "GLOBIQ_SECRET_KEY": kept_secret("secret-key"), "GLOBIQ_ALLOWED_HOSTS": "localhost,127.0.0.1",
-            "GLOBIQ_TRUSTED_PROXIES": "127.0.0.1/32,::1/128", "GLOBIQ_LOCAL_DB_PORT": str(args.db_port),
-            "GLOBIQ_LOCAL_DB_PASSWORD": kept_secret("db-password"),
-            "GLOBIQ_LOCAL_SESSION_SECONDS": str(args.session_seconds),
-        })
-        sys.path.insert(0, str(ROOT / "apps/api/src"))
-        import psycopg
-        with psycopg.connect(host="127.0.0.1", port=args.db_port, user=USER, dbname="postgres",
-                             password=os.environ["GLOBIQ_LOCAL_DB_PASSWORD"], autocommit=True) as server:
-            if server.execute("SELECT 1 FROM pg_database WHERE datname=%s", (DATABASE,)).fetchone() is None:
-                server.execute(f"CREATE DATABASE {DATABASE}")
-        import django
+    with database(args.db_port, args.session_seconds):
         from django.core.management import call_command
-        django.setup()
-        call_command("migrate", interactive=False, verbosity=0)
         seed()
         print(f"Session server: http://127.0.0.1:{args.port} behind an HTTPS proxy (see apps/api/SESSION_API.md)\n"
               f"Synthetic accounts: {STATE / 'accounts.json'}", flush=True)
         call_command("runserver", f"127.0.0.1:{args.port}", use_reloader=False)
-    finally:
-        stop_database()
 
 
 if __name__ == "__main__":
