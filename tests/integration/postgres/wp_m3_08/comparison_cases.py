@@ -246,6 +246,22 @@ class ComparisonCases(LinkCases):
     def test_audit_failure_rolls_back_comparison(self):
         link = self.linked_pair()
         before = self.totals()
+        # Authority can expire during the sequence wait or during the audit.
+        original = services._qualified_context
+        for cutoff in (3, 4):
+            calls = 0
+
+            def expire(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == cutoff:
+                    raise Denied
+                return original(*args, **kwargs)
+
+            with patch.object(services, "_qualified_context", side_effect=expire), self.assertRaises(Denied):
+                self.run_comparison(link)
+            self.assertEqual(calls, cutoff)
+            self.assertEqual(self.totals(), before)
         with patch.object(services, "record_applied", side_effect=RuntimeError("injected audit failure")):
             with self.assertRaises(RuntimeError):
                 self.run_comparison(link)

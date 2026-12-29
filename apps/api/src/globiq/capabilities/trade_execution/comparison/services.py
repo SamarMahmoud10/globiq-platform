@@ -902,6 +902,7 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
 
             def disclose(run, command_receipt):
                 if not rights:
+                    requalify()  # Include any wait for the effect or its audit.
                     return project(run)
                 requalify()
                 if not m402:
@@ -958,8 +959,7 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
                                (f"globiq.comparison.sequence:{link.pk}",))
             if m402:
                 assert_link_history_consistent(link, operation=OPERATION, purpose=PURPOSE)
-            if rights:
-                requalify()
+            requalify()  # S1 also waits for the sequence lock.
             invoice_version = _exact_version(link, side="invoice")
             packing_version = _exact_version(link, side="packing")
             invoice_candidate = _quantity_candidate(link, side="invoice")

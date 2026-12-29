@@ -219,7 +219,7 @@ class WorkerCases(unittest.TestCase):
 
     def test_origin_revocation_expiry_suspension_and_account_lock_quarantine(self):
         owner = self.source.actors["owner"]
-        for mode in ("suspended", "locked", "expired", "revoked"):
+        for mode in ("suspended", "locked", "expired", "revoked", "unbound"):
             with self.subTest(mode=mode):
                 _, attempt = self.pending()
                 member = Membership.objects.using("custody").filter(pk=owner.pk)
@@ -229,6 +229,8 @@ class WorkerCases(unittest.TestCase):
                     member.update(status="SUSPENDED")
                 elif mode == "locked":
                     account.update(locked=True)
+                elif mode == "unbound":
+                    SessionGrant.objects.using("custody").filter(pk=session.pk).update(binding=None)
                 elif mode == "expired":
                     SessionGrant.objects.using("custody").filter(pk=session.pk).update(expires_at=timezone.now())
                 else:
@@ -241,7 +243,7 @@ class WorkerCases(unittest.TestCase):
                 self.assertFalse(FieldCandidate.objects.filter(attempt_id=attempt).exists())
                 member.update(status="ACTIVE")
                 account.update(locked=False)
-                if mode in ("expired", "revoked"):
+                if mode in ("expired", "revoked", "unbound"):
                     self.source.intake.client = self.source.intake.login("owner")
                     self.storage.request = self.request = self.source.request()
                     self.assertNotEqual(session_digest(self.request), session.pk)
