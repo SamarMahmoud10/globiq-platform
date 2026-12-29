@@ -79,6 +79,8 @@ class EmailCredential(models.Model):
     state = models.CharField(max_length=8, choices=State.choices)
     created_at = models.DateTimeField()
     verified_at = models.DateTimeField(null=True)
+    # Preserve a retired reservation while its owner proves control again.
+    prior_verification = models.DateTimeField(null=True)
     intent_digest = models.CharField(max_length=64, null=True, unique=True)
     intent_expires_at = models.DateTimeField(null=True)
 

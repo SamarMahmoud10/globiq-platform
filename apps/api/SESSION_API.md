@@ -27,13 +27,13 @@ The contract does not describe a method that a route does not support: the answe
 
 ## Run it locally
 
-You need Python with [`requirements.lock`](requirements.lock) installed and the PostgreSQL 17 programs. No PostgreSQL service is used or changed. The script makes its own database in `.devenv/identity-server/`, which Git ignores.
+You need Python with [`requirements.lock`](requirements.lock) installed and the PostgreSQL 17 programs. No PostgreSQL service is used or changed. The script makes its own database in `.devenv/identity-server-vs001/`, which Git ignores.
 
 ```sh
 python scripts/dev/identity_server.py --port 8000
 ```
 
-If `initdb` is not on the path, set `GLOBIQ_LOCAL_PG_BIN` first, for example to `C:\Program Files\PostgreSQL\17\bin`. The accounts and their generated password are in `.devenv/identity-server/accounts.json`:
+If `initdb` is not on the path, set `GLOBIQ_LOCAL_PG_BIN` first, for example to `C:\Program Files\PostgreSQL\17\bin`. The launcher uses a fresh path because the unpublished 0018 schema changed during audit. Earlier local clusters are left untouched. The accounts and their generated password are in `.devenv/identity-server-vs001/accounts.json`:
 
 | Account | Use |
 | --- | --- |

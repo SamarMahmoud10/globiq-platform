@@ -29,6 +29,59 @@ def parallel(count, action):
         return list(pool.map(run, range(count)))
 
 
+def session_races():
+    from django.db import connection
+    from django.test import Client
+    from globiq.platform.identity.models import SecurityEvent, SessionGrant
+    import json
+
+    generated = json.loads((local.STATE / "accounts.json").read_text(encoding="utf-8"))["password"]
+    browser = Client(enforce_csrf_checks=True)
+    base = {"secure": True, "HTTP_HOST": "localhost", "HTTP_ORIGIN": "https://localhost"}
+
+    def csrf():
+        return browser.get("/auth/csrf/", **base).json()["csrfToken"]
+
+    def login():
+        response = browser.post("/auth/login/", {"email": "omar@example.test", "password": generated},
+                                content_type="application/json", HTTP_X_CSRFTOKEN=csrf(), **base)
+        if response.status_code != 204:
+            raise AssertionError("synthetic login")
+        return browser.get("/auth/session/", **base)["X-Globiq-Session-Binding"]
+
+    binding = login()
+    token = csrf()
+
+    def logout(_):
+        tab = Client(enforce_csrf_checks=True)
+        tab.cookies = browser.cookies.copy()
+        return tab.generic("POST", "/auth/logout/", HTTP_X_CSRFTOKEN=token,
+                           HTTP_X_GLOBIQ_EXPECTED_SESSION_BINDING=binding, **base).status_code
+
+    events = SecurityEvent.objects.filter(action="SIGN_OUT")
+    before = events.count()
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE FUNCTION refuse_event() RETURNS trigger LANGUAGE plpgsql AS $$ "
+                       "BEGIN RAISE EXCEPTION 'synthetic audit refusal'; END $$")
+        cursor.execute("CREATE TRIGGER refuse_event BEFORE INSERT ON identity_securityevent "
+                       "FOR EACH ROW EXECUTE FUNCTION refuse_event()")
+        try:
+            if logout(0) != 503 or SessionGrant.objects.get(binding=binding).revoked_at or events.count() != before:
+                raise AssertionError("audit failure must roll back sign-out")
+        finally:
+            cursor.execute("DROP TRIGGER refuse_event ON identity_securityevent")
+            cursor.execute("DROP FUNCTION refuse_event()")
+    if sorted(parallel(2, logout)) != [204, 401] or events.count() != before + 1:
+        raise AssertionError("concurrent sign-out")
+    binding = login()
+    token = csrf()
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE identity_sessiongrant SET expires_at=clock_timestamp() WHERE binding=%s", [binding])
+    if browser.get("/auth/session/", **base).status_code != 401 or logout(0) != 401 or events.count() != before + 1:
+        raise AssertionError("expired grant")
+    print("Audit rollback, concurrent sign-out and grant expiry passed")
+
+
 def checks():
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
@@ -121,6 +174,14 @@ def checks():
     check(accounts.verify(final) == winner, "verified change")
     check(SessionGrant.objects.get(pk=grant.pk).revoked_at is not None, "change revokes grant")
     check(EmailCredential.objects.filter(user_id=winner, state="RETIRED").count() == 1, "old reserved")
+    old = EmailCredential.objects.get(user_id=winner, state="RETIRED")
+    stale = accounts.request_change(winner, old.email_key)
+    accounts.request_change(winner, old.email_key)
+    accounts.request_change(winner, "alternate@example.test")
+    old.refresh_from_db()
+    if old.state != "RETIRED" or not refused(lambda: accounts.verify(stale)) or accounts.provision(old.email_key, generated):
+        raise AssertionError("superseded reservation released")
+    print("Retired address reservation regression passed")
     for key in ("final@example.test", "INVALID@example.test"):
         try:
             with transaction.atomic():
@@ -157,6 +218,7 @@ def main():
                 finally:
                     server.shutdown()
                     thread.join()
+            session_races()
             # Rebuild only this temporary database for the migration scenarios.
             from django.core.management import call_command
             call_command("flush", interactive=False, verbosity=0)

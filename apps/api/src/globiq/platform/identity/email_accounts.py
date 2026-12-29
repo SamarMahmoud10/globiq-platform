@@ -9,7 +9,7 @@ import secrets
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction
+from django.db import connection, models, transaction
 
 from .addresses import email_key
 from .clock import database_now
@@ -88,11 +88,18 @@ def request_change(user_id, address):
         if held is not None and (held.user_id != user.pk or held.state == State.VERIFIED):
             raise EmailUnavailable
         # An earlier unproven request of this account ends here, with its intent.
-        EmailCredential.objects.filter(user=user, state=State.PENDING).exclude(email_key=key).delete()
+        superseded = EmailCredential.objects.filter(user=user, state=State.PENDING).exclude(email_key=key)
+        # A renewed claim on a retired address must never release that key to another user.
+        superseded.filter(prior_verification__isnull=False).update(
+            state=State.RETIRED, verified_at=models.F("prior_verification"), prior_verification=None,
+            intent_digest=None, intent_expires_at=None,
+        )
+        superseded.delete()
         now = database_now()
         token, intent = _intent(now)
         EmailCredential.objects.update_or_create(email_key=key, defaults={
             "user": user, "state": State.PENDING, "created_at": now, "verified_at": None, **intent,
+            "prior_verification": (held.verified_at or held.prior_verification) if held else None,
         })
         return token
 
@@ -118,7 +125,7 @@ def verify(token):
             raise EmailUnavailable
         changed = EmailCredential.objects.filter(user=user, state=State.VERIFIED).update(state=State.RETIRED)
         pending.state, pending.verified_at = State.VERIFIED, now
-        pending.intent_digest = pending.intent_expires_at = None
+        pending.prior_verification = pending.intent_digest = pending.intent_expires_at = None
         pending.save()
         if changed:
             SessionGrant.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=now)

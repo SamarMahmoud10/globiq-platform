@@ -3,7 +3,7 @@
     python scripts/dev/identity_server.py [--port 8000] [--db-port 55438] [--session-seconds N] [--reset]
 
 It needs the PostgreSQL 17 programs (initdb, pg_ctl) and a Python environment with apps/api/requirements.lock.
-Everything it creates lives in .devenv/identity-server/, which Git ignores: a new database cluster, a random database
+Everything it creates lives in .devenv/identity-server-vs001/, which Git ignores: a new database cluster, a random database
 password, a random secret key and synthetic accounts with a random password. It never connects to another PostgreSQL
 server. Stop it with Ctrl+C. The steps for the browser are in apps/api/SESSION_API.md.
 
@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-STATE = ROOT / ".devenv/identity-server"
+STATE = ROOT / ".devenv/identity-server-vs001"
 CLUSTER = STATE / "pgdata"
 DATABASE, USER = "globiq_local_identity", "globiq_local"
 ACCOUNTS = ("sara", "omar", "locked", "inactive", "pending")
@@ -134,7 +134,7 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db-port", type=int, default=55438)
     parser.add_argument("--session-seconds", type=int, default=3600, help="a shorter session, to test its expiry")
-    parser.add_argument("--reset", action="store_true", help="delete .devenv/identity-server first")
+    parser.add_argument("--reset", action="store_true", help="delete .devenv/identity-server-vs001 first")
     args = parser.parse_args()
     if not 1 <= args.session_seconds <= 3600:
         parser.error("--session-seconds must be 1 to 3600")

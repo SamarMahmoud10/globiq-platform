@@ -98,6 +98,14 @@ class AccountCases(unittest.TestCase):
         self.assertTrue(self.signs_in("newer@example.test"))
         self.assertIsNotNone(SessionGrant.objects.get().revoked_at)
         self.assertEqual(SecurityEvent.objects.last().action, "EMAIL_CHANGED")
+        # Even a superseded request to return to the old address preserves its reservation.
+        abandoned = email_accounts.request_change(user_id, "sara@example.test")
+        replacement = email_accounts.request_change(user_id, "sara@example.test")
+        email_accounts.request_change(user_id, "unused@example.test")
+        for stale in (abandoned, replacement):
+            with self.assertRaises(EmailUnavailable):
+                email_accounts.verify(stale)
+        self.assertEqual(EmailCredential.objects.get(email_key="sara@example.test").state, State.RETIRED)
         # The old address stays with this account.
         self.assertIsNone(email_accounts.provision("sara@example.test", CREDENTIAL))
         other = self.account("omar@example.test")

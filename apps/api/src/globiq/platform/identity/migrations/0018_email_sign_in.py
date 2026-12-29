@@ -65,6 +65,7 @@ class Migration(migrations.Migration):
                 ], max_length=8)),
                 ("created_at", models.DateTimeField()),
                 ("verified_at", models.DateTimeField(null=True)),
+                ("prior_verification", models.DateTimeField(null=True)),
                 ("intent_digest", models.CharField(max_length=64, null=True, unique=True)),
                 ("intent_expires_at", models.DateTimeField(null=True)),
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL)),

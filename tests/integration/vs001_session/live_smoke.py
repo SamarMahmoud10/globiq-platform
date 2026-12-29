@@ -75,7 +75,7 @@ class Browser:
         return status, body["error"]["code"] if body else None
 
 
-def main(state=ROOT / ".devenv/identity-server", port=None):
+def main(state=ROOT / ".devenv/identity-server-vs001", port=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8000)
     port = port or parser.parse_args().port
