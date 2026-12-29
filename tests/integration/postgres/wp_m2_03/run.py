@@ -16,6 +16,7 @@ API = ROOT / "apps/api"
 spec = spec_from_file_location("wp_m2_02_runner", Path(__file__).resolve().parents[1] / "wp_m2_02/run.py")
 identity_runner = module_from_spec(spec)
 spec.loader.exec_module(identity_runner)
+sys.path.insert(0, str(ROOT / "tests/integration/vs001_session"))
 from wp_m2_01 import IMAGE, MIGRATOR, RUNNER, ProofError, docker, lifecycle, need, verify_environment
 
 
@@ -41,7 +42,9 @@ def proof(cluster):
         call_command("migrate", interactive=False, verbosity=0)
         from django.contrib.auth import get_user_model
         from globiq.platform.identity.models import AccountSecurity
-        from membership_cases import ACCOUNTS, FIXTURE_CREDENTIAL, MembershipCases
+        from membership_cases import (
+            ACCOUNTS, FIXTURE_CREDENTIAL, ContextCases, EffectTimeCases, MembershipCases,
+        )
 
         users = get_user_model()
         original = {name: users.objects.create_user(username=name, password=FIXTURE_CREDENTIAL).pk
@@ -87,13 +90,14 @@ def proof(cluster):
         settings.DATABASES["default"] = connection.settings_dict
         identity_runner.verify_connection(connection, cluster, RUNNER, endpoint)
         MembershipCases.cluster = cluster
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(MembershipCases)
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
+                                   for case in (MembershipCases, EffectTimeCases, ContextCases))
         outcome = unittest.TextTestRunner(verbosity=2).run(suite)
-        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 9,
+        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 31,
              "A required membership test failed, skipped or did not run")
         print(json.dumps({
             "wp": "WP-M2-03", "evidence_class": "EXECUTED_PRODUCT", "passed": outcome.testsRun,
-            "scope": "O01-O05 membership paths and S4-I01/I02/I03/I04 boundaries",
+            "scope": "O01-O05 membership paths, S4-I01/I02/I03/I04 boundaries, VS-001 effect time and context",
             "document_read_review_authorization": {"implementation": "NOT_IMPLEMENTED", "tests": "NOT_RUN"},
             "full_stage11_suite": "NOT_RUN",
         }), flush=True)

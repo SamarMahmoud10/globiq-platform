@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import DatabaseError
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.response import Response
 
 from ...authorization.trusted_context import NOT_AUTHENTICATED, Outcome, Phase, Reason, TrustedContext
@@ -44,11 +44,14 @@ class StatusInput(Strict):
 
 class MembershipView(IdentityView):
     def handle_exception(self, exc):
+        if isinstance(exc, services.SessionEnded):
+            # The same answer as a request that arrives without a session.
+            return super().handle_exception(NotAuthenticated())
         if isinstance(exc, services.Denied):
             return Response({"detail": "Operation unavailable."}, status=404)
         if isinstance(exc, services.Conflict):
             return Response({"detail": "Current state does not allow this operation."}, status=409)
-        if isinstance(exc, DatabaseError):
+        if isinstance(exc, (DatabaseError, services.AuthorityUnavailable)):
             return Response({"detail": "Membership operation unavailable."}, status=503)
         return super().handle_exception(exc)
 

@@ -197,6 +197,96 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
+EXERCISES = 22
+RUNTIME = "globiq_local_runtime"
+# The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
+RUNTIME_GRANTS = f"""
+    CREATE ROLE {RUNTIME};
+    GRANT SELECT ON auth_user, identity_accountsecurity, identity_sessiongrant, identity_securityevent,
+        identity_emailcredential, identity_organization, identity_membership, identity_admingrant,
+        identity_founderbootstrap, identity_invitation, identity_membershipevent TO {RUNTIME};
+    GRANT UPDATE (last_login) ON auth_user TO {RUNTIME};
+    GRANT INSERT ON identity_sessiongrant, identity_securityevent, identity_organization, identity_membership,
+        identity_admingrant, identity_invitation, identity_membershipevent TO {RUNTIME};
+    GRANT SELECT, INSERT ON identity_signinfailure TO {RUNTIME};
+    GRANT UPDATE (revoked_at) ON identity_sessiongrant TO {RUNTIME};
+    GRANT UPDATE (organization_id) ON identity_founderbootstrap TO {RUNTIME};
+    GRANT UPDATE (status, role, revision) ON identity_membership TO {RUNTIME};
+    GRANT UPDATE (closed_at) ON identity_invitation TO {RUNTIME};
+    GRANT USAGE ON identity_securityevent_id_seq, identity_signinfailure_id_seq, identity_membershipevent_id_seq
+        TO {RUNTIME};
+"""
+
+
+def membership_exercises():
+    """Every membership race and context answer, under a role with the rights of the hosted runtime."""
+    import unittest
+
+    from django.conf import settings
+    from django.contrib.auth.hashers import PBKDF2PasswordHasher
+    from django.db import connection
+    from django.test import override_settings
+    import psycopg
+    from globiq.platform.identity import email_accounts
+    import membership_effects
+
+    generated = secrets.token_urlsafe(24)
+    people = ("founder-a", "founder-b", "invitee", "outsider")
+    host = settings.DATABASES["default"]
+
+    def as_owner():
+        return psycopg.connect(host=host["HOST"], port=host["PORT"], user=host["USER"], password=host["PASSWORD"],
+                               dbname=host["NAME"], autocommit=True)
+
+    ids = [email_accounts.verify(email_accounts.provision(f"{name}@example.test", generated)) for name in people]
+    with as_owner() as setup:
+        setup.execute(RUNTIME_GRANTS)
+        for name, user_id in zip(people, ids):
+            # A cheap hash of the random synthetic password. Hundreds of sign-ins would otherwise take minutes.
+            setup.execute("UPDATE auth_user SET username=%s, password=%s WHERE id=%s",
+                          [name, PBKDF2PasswordHasher().encode(generated, secrets.token_hex(8), 1), user_id])
+
+    class Local:
+        PEOPLE, CREDENTIAL = people, generated
+        RUNTIME = RUNTIME
+        owner = staticmethod(as_owner)
+
+        def address(self, username):
+            return f"{username}@example.test"
+
+        def reset(self):
+            with as_owner() as admin:
+                admin.execute("""
+                    TRUNCATE identity_membershipevent, identity_admingrant, identity_invitation,
+                        identity_founderbootstrap, identity_membership, identity_organization,
+                        identity_sessiongrant, identity_securityevent CASCADE;
+                    UPDATE auth_user SET is_active=true;
+                    UPDATE identity_accountsecurity SET locked=false;
+                """)
+                for user_id in ids[:2]:
+                    admin.execute("INSERT INTO identity_founderbootstrap(user_id) VALUES (%s)", [user_id])
+
+    connection.close()
+    connection.settings_dict["OPTIONS"] = {"options": f"-c role={RUNTIME}"}
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_user")
+            if cursor.fetchone()[0] != RUNTIME:
+                raise AssertionError("The exercises must not run as the owner of the tables")
+        suite = unittest.TestSuite()
+        for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers):
+            suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
+                type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
+        with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):
+            outcome = unittest.TextTestRunner(verbosity=2).run(suite)
+        if not outcome.wasSuccessful() or outcome.skipped or outcome.testsRun != EXERCISES:
+            raise AssertionError(f"membership exercises: {outcome}")
+        print(f"LOCAL_DEVELOPER_CHECK: {outcome.testsRun} membership and context exercises passed", flush=True)
+    finally:
+        connection.close()
+        connection.settings_dict["OPTIONS"] = {}
+
+
 def main():
     with TemporaryDirectory(prefix="vs001-") as folder, socket.socket() as sock:
         local.STATE = Path(folder)
@@ -221,6 +311,8 @@ def main():
             session_races()
             # Rebuild only this temporary database for the migration scenarios.
             from django.core.management import call_command
+            call_command("flush", interactive=False, verbosity=0)
+            membership_exercises()
             call_command("flush", interactive=False, verbosity=0)
             checks()
             connections.close_all()

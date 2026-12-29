@@ -17,8 +17,9 @@ from globiq.platform.identity.membership import services
 from globiq.platform.identity.membership.models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent, Organization, Role,
 )
+from membership_effects import ContextAnswers, EffectTime
 from sign_in_fixture import enrolled
-from wp_m2_01 import RUNNER
+from wp_m2_01 import MIGRATOR, RUNNER
 
 ACCOUNTS = ("synthetic-founder-a", "synthetic-founder-b", "synthetic-invitee", "synthetic-outsider")
 FIXTURE_CREDENTIAL = secrets.token_urlsafe(24)
@@ -304,7 +305,7 @@ class MembershipCases(unittest.TestCase):
                 outcome = pool.submit(pending)
                 self.assertTrue(ready.wait(6), "Invitation did not reach the effect-time lock")
                 identity.revoke_all(self.a)
-            self.assertEqual(outcome.result(timeout=12), 404)
+            self.assertEqual(outcome.result(timeout=12), 401)  # AC-EP04-061-05
         self.assertFalse(Invitation.objects.exists())
         self.assertFalse(MembershipEvent.objects.filter(action="INVITE").exists())
 
@@ -334,3 +335,29 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual((row.role, row.status, row.revision), (Role.VIEWER, "ACTIVE", 1))
         self.assertEqual(list(MembershipEvent.objects.order_by("id").values_list("action", flat=True)),
                          ["BOOTSTRAP", "INVITE", "ACCEPT"])
+
+
+class Hosted:
+    """The database and accounts of this suite, for the exercises that developer_postgres.py also runs."""
+
+    PEOPLE, CREDENTIAL, RUNTIME = ACCOUNTS, FIXTURE_CREDENTIAL, RUNNER
+
+    def reset(self):
+        MembershipCases.cluster.verify_receipt(MembershipCases.cluster.receipt)
+        case = MembershipCases()
+        case.setUp()
+
+    def address(self, username):
+        return enrolled(username)
+
+    def owner(self):
+        # MIGRATOR owns the tables. The application itself keeps running as RUNNER.
+        return MembershipCases.cluster.connect(MIGRATOR)
+
+
+class EffectTimeCases(Hosted, EffectTime, unittest.TestCase):
+    pass
+
+
+class ContextCases(Hosted, ContextAnswers, unittest.TestCase):
+    pass
