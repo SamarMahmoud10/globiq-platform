@@ -4,7 +4,18 @@
 
 Branch `feat/vs-001-authenticated-workspace`, on the contract baseline `26fda9b`. Contract: VS-001 v1.0.2, IC-EP01-SESSION v3.1.0. The contract files are unchanged.
 
-## Results
+## Increment 1 follow-up audit
+
+The import remains unchanged at v1.0.2. Read the following as local developer evidence only. The initial results below are retained for provenance. The two service and route commits form one change. Never check out the intermediate service commit as a working API.
+
+* Run `python -m unittest discover -s tests/integration/vs001_session` in the existing Django environment. 23 tests passed, including the published answers, precedence, form-token rejection, canonical enrollment input and proxy handling.
+* Run `python tests/integration/vs001_session/developer_postgres.py` with the same interpreter and PostgreSQL 17 on PATH. A private temporary cluster passed 263 HTTP checks and 36 account, concurrency and migration assertions. The latter are a replacement because the historical script is unavailable. Additional checks passed for a failed SIGN_OUT audit, concurrent sign-out, expiry and preserving a retired address after superseded verification. No migration drift was detected. No real account or persistent database was used. The local role is the cluster owner. This does not prove the hosted runtime grants.
+* A temporary Vite 5.4.21 HTTPS proxy with the replacement-header configuration in [the API notes](../../apps/api/SESSION_API.md) exercised CSRF, refusal, login, session, stale CSRF, combined binding refusal, sign-out and the subsequent 401 with Django WSGI. Actual frontend integration, browser enforcement and hosted CI remain outstanding.
+* A load-only probe of 31 PostgreSQL runner files and their case imports succeeded when including each runner's path setup, including the shared exercise for B2. All six previously reported failures also loaded against 26fda9b when including the S2 adapter path added by their entry points. No runner environment check was overridden. WP-M2-02 returned BLOCKED_ENV locally. The workflow adds the route suite to product-identity. All affected hosted jobs must run on the same final PR head.
+* Migration 0018 was unpublished. Its revised credential table retains a prior verification timestamp while the same owner attempts to reclaim a retired key. The developer launcher uses a separate ignored directory so an earlier local 0018 cluster is never silently reused. Do not apply the changed initial migration over an already-applied copy. Reversal refuses credentials or long event names. Reversal drops counters and bindings. Before any rollback to old code, invalidate all legacy cookies and grants to prevent old code from honoring pre-binding sessions. No operational rollback is authorized here.
+* The earlier secret-scan finding in 99c2488 was a generator expression. e2ab0f8 renamed the variable without adding exceptions. Generated values belong only in private local state. The public Git author address was already present on main.
+
+## Initial results
 
 | Check | Class | Result |
 | --- | --- | --- |
@@ -47,14 +58,22 @@ Suites that must pass in hosted CI before a merge, because this change edits the
 | AC-011-13 | server part; the routes of VS-001 and one read and one write of the other groups | contract tests |
 | AC-011-15 | **not covered**: background jobs are outside VS-001. `extraction_jobs.py` still requires the live session of the requester | none |
 
-### Open on AC-011-05 and AC-011-14
+### Effect-time work still required for AC-011-05, AC-011-14 and AC-010-09
 
-1. The membership commands read the session before their last lock and not after it. This belongs to WP-M2-03 and is planned for increment 3.
-2. The legacy S1 comparison path does not read the authority again after its advisory lock. No route reaches it. It is not changed here; it needs the Founder's decision.
+WP-M2-03 owns the increment 3 membership work. In `membership/services.py`, `create_organization`, `invite`, `accept` and `change_member` call `actor_now` before later bootstrap, organization, invitation or membership waits. Keep the original actor and session digest, preserve lock order, and read the original account, grant, membership and authorization again using the database wall clock after the last lock, after additional waits and before each effect. Deny missing or changed evidence and roll back the entire mutation, audit and any receipt. Use the existing refusal envelope. Do not use transaction start time.
+
+Require PostgreSQL barriers for each command and both orders of sign-out, expiry, revocation and account lock. Cross the deadline during a wait, inject audit failure, test a confirmed rollback retry and an uncertain commit. Prove zero partial effects and no loss of a winning committed effect. Record the ET-01 through ET-06 evidence and hosted run IDs before closing these criteria. This audit implements no increment 3 work.
+
+### S1 and worker callers
+
+* O23 internal `request_comparison` calls `_request_comparison`. Direct test callers are M3-08 comparison_cases and s2_cases, M4-01 freshness_cases and M4-02 recheck_cases. Inherited S1 helpers also reach M3-12 and M4-03. With no extra rights tuple, S1 previously skipped the check after the sequence lock. It now repeats qualified context including links._session and resolve after that wait and checks again before disclosure inside the transaction. M3-08 covers loss of authority and rollback. Its hosted proof remains outstanding.
+* WP-M5-02 enqueue delegates to request_extraction and stores the requester session reference. worker_child calls claim, execute and reconcile. Execution uses read_input and accept. WP-M5-03 receive also calls jobs._qualify. The separate executor principal has no human session. Its scoped grants and the human rights are checked, but the original live requester session is still a mandatory condition. Unbound and future grants now fail closed, with an added M5-02 unbound-session case. This does not close AC-011-15. US-070 and the worker contract owners must define independent continuation and cancellation authority and prove expiry alone neither grants nor terminates execution. Do not drop the current guard or activate a deferred path to claim coverage.
 
 ## Where the contract is silent
 
 The implementation chose the following, and none of it changes a contract file: a 405 keeps the framework body; a 401 also carries `WWW-Authenticate: Session`; query parameters on the two reads are ignored; an address that an account gave up stays reserved for that account.
+
+The 405 body is outside the defined operation matrix. Clients must not parse it as a session refusal. The Session challenge adds no alternative login mechanism. Read query values select neither user nor organization. Retired keys cannot transfer to another account, even if a later request for the old address is superseded.
 
 ## Known limits
 
