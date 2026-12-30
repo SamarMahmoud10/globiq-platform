@@ -54,6 +54,7 @@ def exercises(cluster):
             cluster.verify_receipt(cluster.receipt)
             cluster.admin(f"SET search_path TO proof, pg_catalog; {statement};", database=cluster.name)
 
+    class HostedIsolation(HostedTrade):
         def test_an_isolation_that_is_not_prepared_is_an_outage(self):
             # The owner of the schema is restricted in a deployment. The suites let MIGRATOR skip policies only to seed.
             migrator_skips_policies(False)
@@ -63,8 +64,8 @@ def exercises(cluster):
                 migrator_skips_policies(True)
 
     suite, counts = unittest.TestSuite(), {}
-    for shared in (TradeEffects, EvidenceEffects, IsolationEffects):
-        hosted = type(shared.__name__, (HostedTrade, shared, unittest.TestCase), {})
+    for host, shared in ((HostedTrade, TradeEffects), (HostedTrade, EvidenceEffects), (HostedIsolation, IsolationEffects)):
+        hosted = type(shared.__name__, (host, shared, unittest.TestCase), {})
         names = [name for name in unittest.defaultTestLoader.getTestCaseNames(hosted)
                  if name not in getattr(shared, "LOCAL_ONLY", ())]
         counts[shared.__name__] = len(names)

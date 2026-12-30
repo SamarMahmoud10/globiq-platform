@@ -59,7 +59,7 @@ Windows 10, Python 3.13.2, PostgreSQL 17.12, synthetic data. CI uses Python 3.12
 | Advisory contract tests | No database | 53 passed, 10 skipped |
 | Django `check` and `makemigrations --check` | Local | no issue, no missing migration |
 | Contract checksums | Repository | 80 of 80 match |
-| Hosted product suites | Product evidence | **NOT_RUN** on these commits. They compile, and refuse to run here with BLOCKED_ENV |
+| Hosted product suites | Product evidence | **NOT_RUN** on these commits. They compile, the 29 exercises of the shared runner load, and the runners refuse to run here with BLOCKED_ENV |
 
 Five isolation exercises stay local: preparation and the server log, temporary objects, the restricted owner of the version trigger, and two worker checks. They need an administrator's connection, new login roles, temporary objects or the server log. No hosted role received a stronger right for them.
 
