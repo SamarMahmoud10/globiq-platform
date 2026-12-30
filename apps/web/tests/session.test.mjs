@@ -13,10 +13,15 @@ const EXAMPLES = JSON.parse(readFileSync(CONTRACT, 'utf8')).examples
 const A = `${'A'.repeat(42)}A`
 const B = `${'B'.repeat(42)}E`
 
-const reply = (status, body, headers = {}) =>
+// An answer with exactly these headers.
+const raw = (status, body, headers = {}) =>
   new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status, headers })
+// The cache header that the contract puts on every answer.
+const CACHE = { 'Cache-Control': 'no-store' }
+const reply = (status, body, headers = {}) => raw(status, body, { ...CACHE, ...headers })
 const problem = (status, code, headers) => reply(status, { error: { code, message: 'x' } }, headers)
 const apiFor = (response) => createSessionApi({ fetchImpl: async () => response })
+const exampleBody = (id) => EXAMPLES.find((one) => one.id === id).body
 
 // ---------- The client against the contract ----------
 
@@ -37,7 +42,7 @@ test('every contract example of the four routes is classified', async () => {
     if (!route) continue
     const headers = new Headers()
     for (const [name, value] of example.headers) headers.append(name, value)
-    const result = await route.call(apiFor(reply(example.status, example.body, headers)))
+    const result = await route.call(apiFor(raw(example.status, example.body, headers)))
     assert.equal(result.kind, route[example.status] || route.other(), example.id)
     checked += 1
   }
@@ -309,7 +314,7 @@ test('an outage during sign-out is never shown as signed out', async () => {
 const exampleReply = (status, body, headers) => {
   const list = new Headers()
   for (const [name, value] of headers) list.append(name, value)
-  return reply(status, body, list)
+  return raw(status, body, list)
 }
 
 test('every contract example of the context read is classified', async () => {
@@ -341,13 +346,14 @@ test('refused contract examples never open a workspace', async () => {
   const accepted = []
 
   for (const { id, value } of cases) {
-    const result = await apiFor(reply(value.status, value.body, value.headers)).readContext()
+    const result = await apiFor(raw(value.status, value.body, value.headers)).readContext()
     if (result.kind !== 'unavailable') accepted.push(id.slice(-3))
   }
 
-  // Their only fault is a response header the browser itself handles: the cache
-  // and type headers (050-053) and outer spaces, which fetch removes (067, 074).
-  assert.deepEqual(accepted, ['050', '051', '052', '053', '067', '074'])
+  // Refused here too: no Cache-Control (050) and `private` alone (051). Accepted:
+  // the Vary and type headers, which this client does not check (052, 053), and
+  // outer spaces, which fetch removes (067, 074).
+  assert.deepEqual(accepted, ['052', '053', '067', '074'])
   assert.ok(cases.length >= 80, `only ${cases.length} examples found`)
 })
 
@@ -488,3 +494,94 @@ test('a superseded sign-out reads the workspace again and is not sent again', as
   assert.deepEqual([count('logout'), count('context')], [0, 1])
   assert.deepEqual([one.state().signOut, one.state().workspace], ['superseded', READY])
 })
+
+// ---------- F-01: the cache header of an answer (AC-EP03-047-16, QA-EP03-047-19) ----------
+
+const WITHOUT_NO_STORE = [
+  null, '', 'private', 'no-cache', 'max-age=0', 'private, max-age=0',
+  'no-storex', 'x-no-store', 'private="no-store"', 'no-store=1',
+]
+
+// Every answer that the client would otherwise act on, and what it is without `no-store`.
+const ANSWERS = [
+  ['csrf 200', (api) => api.readCsrf(), 200, { csrfToken: 't' }, {}, 'unavailable'],
+  ['login 204', (api) => api.login('t', credentials), 204, undefined, {}, 'unknown'],
+  ['login 401', (api) => api.login('t', credentials), 401, { error: { code: 'AUTHENTICATION_FAILED', message: 'x' } }, {}, 'unknown'],
+  ['login 403', (api) => api.login('t', credentials), 403, '<h1>no</h1>', {}, 'unknown'],
+  ['session 200', (api) => api.readSession(), 200, { userId: 1 }, { 'X-Globiq-Session-Binding': A }, 'unavailable'],
+  ['session 401', (api) => api.readSession(), 401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'x' } }, {}, 'unavailable'],
+  ['context 200', (api) => api.readContext(), 200, exampleBody('context-200-activeAdmin'), { 'X-Globiq-Session-Binding': A }, 'unavailable'],
+  ['context 401', (api) => api.readContext(), 401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'x' } }, {}, 'unavailable'],
+  ['context 403', (api) => api.readContext(), 403, { error: { code: 'CONTEXT_ACCESS_DENIED', message: 'x' } }, { 'X-Globiq-Session-Binding': A }, 'unavailable'],
+  ['logout 204', (api) => api.logout('t', A), 204, undefined, {}, 'unknown'],
+  ['logout 412', (api) => api.logout('t', A), 412, { error: { code: 'SESSION_BINDING_MISMATCH', message: 'x' } }, {}, 'unknown'],
+]
+
+test('an answer without no-store is refused on every route, errors included', async () => {
+  for (const [name, call, status, body, headers, refused] of ANSWERS) {
+    for (const value of WITHOUT_NO_STORE) {
+      const response = raw(status, body, { ...headers, ...(value === null ? {} : { 'Cache-Control': value }) })
+      const result = await call(apiFor(response))
+      assert.deepEqual(result, { kind: refused }, `${name}, Cache-Control: ${value}`)
+      assert.equal(response.bodyUsed, false, `${name}: the body was read`)
+    }
+  }
+})
+
+test('no-store is found among other directives, in any case', async () => {
+  const values = ['no-store', 'NO-STORE', 'private, no-store', 'no-cache,no-store, must-revalidate', 'max-age=0 , No-Store , private']
+  for (const value of values) {
+    for (const [name, call, status, body, headers, refused] of ANSWERS) {
+      const result = await call(apiFor(raw(status, body, { ...headers, 'Cache-Control': value })))
+      // With the header, each answer is classified instead of refused.
+      assert.notEqual(result.kind, refused, `${name}, Cache-Control: ${value}`)
+    }
+  }
+})
+
+test('QA-EP03-047-19: a context without a usable cache header or binding opens nothing', async () => {
+  const body = exampleBody('context-200-activeAdmin')
+  const bound = { ...CACHE, 'X-Globiq-Session-Binding': A }
+  assert.equal((await apiFor(raw(200, body, bound)).readContext()).workspace.organization, 'Nile Trade')
+
+  const broken = [
+    { 'X-Globiq-Session-Binding': A },
+    { ...bound, 'Cache-Control': 'private' },
+    { ...CACHE },
+    { ...CACHE, 'X-Globiq-Session-Binding': `${A}, ${A}` },
+    { ...CACHE, 'X-Globiq-Session-Binding': A.slice(1) },
+  ]
+  for (const headers of broken) {
+    assert.deepEqual(await apiFor(raw(200, body, headers)).readContext(), { kind: 'unavailable' })
+  }
+})
+
+test('a refused answer removes the company that was on the screen', async () => {
+  const body = exampleBody('context-200-activeAdmin')
+  let bad = null // which read of the chain loses its header: 0, 1 or 2
+  let call = 0
+  const api = createSessionApi({
+    fetchImpl: async (path) => {
+      const headers = call++ % 3 === bad ? { 'Cache-Control': 'private' } : { ...CACHE }
+      headers['X-Globiq-Session-Binding'] = A
+      return raw(200, path === '/auth/context/' ? body : { userId: 7 }, headers)
+    },
+  })
+  const controller = createSessionController({ api, timers: { set: () => 0, clear: () => {} } })
+
+  for (const [read, status] of [[0, 'unavailable'], [1, 'signed-in'], [2, 'unavailable']]) {
+    bad = null
+    call = 0
+    await controller.check()
+    assert.equal(controller.getSnapshot().workspace.organization, 'Nile Trade')
+
+    bad = read
+    call = 0
+    await controller.check()
+    const shown = controller.getSnapshot()
+    assert.equal(shown.status, status)
+    assert.deepEqual(shown.workspace, status === 'signed-in' ? { state: 'unavailable' } : undefined)
+    assert.ok(!JSON.stringify(shown).includes('Nile Trade'), `read ${read} left the company on the screen`)
+  }
+})
+
