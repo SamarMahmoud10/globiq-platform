@@ -20,6 +20,7 @@ from wp_m2_01 import IMAGE, MIGRATOR, RUNNER, ProofError, docker, lifecycle, nee
 
 
 S2 = (
+    "test_authorized_comparison_commit_outage_is_503",
     "test_demonstration_advisory_artifact_is_separate_from_backend_records",
     "test_http_denials_are_one_identical_neutral_404",
     "test_http_detail_and_summary_equal_the_accepted_projection_oracles",

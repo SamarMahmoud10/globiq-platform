@@ -12,11 +12,6 @@ Every denial: no protected data, no service execution (spied), no state change.
 
 The link state (O22 read) and the version metadata (O31 read) have no approved public contract, so their routes always answer
 the neutral 404 (see `s1_reader_cases.py`, which also exercises the internal reads).
-O22 (exact-pair link state) and the O31 positive/denial cases have NO PostgreSQL HTTP case here. The reader scenario's versions
-(IV-03/PV-03, link profile S2) are not registered in the document-read authority (FIXTURES holds IV-01, PV-01, IV-02), and the O22
-route resolves the S1 profile. Both are blockers reported in the package README. O31 still receives the unauthenticated, CSRF and
-405 oracles (A, B, C) over HTTP.
-
 STATUS: authored for CI; NOT executed in the authoring environment (no Docker/PostgreSQL there). Treat as unverified until the
 `product-reviewer-reads-s09` job passes.
 """
@@ -192,6 +187,33 @@ class ReaderApiCases(ProjectionCases):
                 self.assertEqual(len({response.content for response in replies}), 1)
         self.assertEqual(self.detail("owner").status_code, 200)
         self.assertEqual(self.everything(), before)
+
+    def test_authorized_comparison_commit_outage_is_503(self):
+        from django.db import connection
+
+        for read, label, dto in ((self.detail, "owner", "detail"), (self.summary, "viewer", "lifecycle_summary")):
+            with self.subTest(dto=dto):
+                self.assertEqual(read(label).status_code, 200)
+                with patch.object(projection_queries, "locked_member", side_effect=OperationalError()):
+                    outage = read(label)
+                self.assertEqual(outage.status_code, 503)
+                commit = connection.commit
+                built = getattr(projection_queries.recipient_dtos, dto)
+                lost = []
+
+                def lose_after_projection():
+                    commit()
+                    if projected.called and not lost:
+                        lost.append(True)
+                        raise OperationalError("lost comparison commit acknowledgement")
+
+                with patch.object(projection_queries.recipient_dtos, dto, wraps=built) as projected, \
+                        patch.object(connection, "commit", lose_after_projection):
+                    response = read(label)
+                projected.assert_called_once()
+                self.assertEqual(lost, [True])
+                self.assertEqual((response.status_code, response.content), (503, outage.content))
+                self.assertIn("no-store", response["Cache-Control"])
 
     # ----- non-GET: one oracle per authentication class, every method on an independent request ------------------------
 

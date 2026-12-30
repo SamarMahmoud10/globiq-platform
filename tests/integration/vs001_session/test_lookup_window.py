@@ -159,6 +159,18 @@ class Window(SimpleTestCase):
                     read()
             self.assertReported(read, (queries, "locked_member"), (queries, "resolve"))
 
+            # A successful disclosure followed by a failed commit is outside the private lookup.
+            class FailedCommit(Entered):
+                def __exit__(self, error, *rest):
+                    super().__exit__(error, *rest)
+                    if error is None:
+                        raise OperationalError("lost read acknowledgement")
+
+            with mock.patch.object(queries.transaction, "atomic", return_value=FailedCommit()):
+                with self.assertRaises(queries.Unavailable) as reported:
+                    read()
+                self.assertIsInstance(reported.exception.__context__, OperationalError)
+
 
 if __name__ == "__main__":
     unittest.main()

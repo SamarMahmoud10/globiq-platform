@@ -74,7 +74,11 @@ def _read(request, *, run_id, expected_revision, action):
                       else recipient_dtos.lifecycle_summary())
     except AuthorityUnavailable:
         raise
-    except (DatabaseError, Unavailable):
+    except DatabaseError:
+        # Selector-dependent failures have already become Denied inside private_lookup.
+        # A failure opening or committing the transaction is an independent outage.
+        raise Unavailable("Comparison read transaction unavailable") from None
+    except Unavailable:
         raise Denied from None
     # Access metadata carries only the fixed operation. The DTO and authorization
     # decisions (including denials and hold details) are never logged here.
