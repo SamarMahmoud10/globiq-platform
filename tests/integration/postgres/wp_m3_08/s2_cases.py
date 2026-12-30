@@ -184,6 +184,8 @@ class ComparisonS2Cases(LinkS2Cases):
         # The same owning transaction derives CURRENT before the custody seed, so
         # the later failure is caused by the unqualified lineage, not the transaction.
         with transaction.atomic():
+            from sign_in_fixture import enter
+            enter(link.organization_id)
             self.assertEqual(services.project(ComparisonRun.objects.get(link=link))["freshness"], "CURRENT")
         version = self.context["invoice"].version
         with transaction.atomic(using="custody"):
@@ -206,6 +208,8 @@ class ComparisonS2Cases(LinkS2Cases):
         # O13 receipt and no approved S2 successor exists, so O36 reports the
         # lineage as unavailable instead of STALE. History is unchanged.
         with self.assertRaises(Unavailable) as unavailable, transaction.atomic():
+            from sign_in_fixture import enter
+            enter(stored.organization_id)
             services.project(stored)
         self.assertEqual(str(unavailable.exception), "Comparison dependency lineage unavailable")
         self.assertEqual(stored.comparison_outcome, "POTENTIAL_DISCREPANCY")

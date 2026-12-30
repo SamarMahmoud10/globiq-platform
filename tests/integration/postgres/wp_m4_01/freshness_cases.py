@@ -110,7 +110,11 @@ class FreshnessCases(FreshnessMixin, ComparisonCases):
         _, run = self.current_run()
         before = self.history()
         self.assertEqual(self.assess(run), "CURRENT")
+        # A persisted selector cannot itself grant scope in the next transaction.
+        with self.assertRaises(Denied), transaction.atomic():
+            services.project(run)
         with transaction.atomic():
+            enter(run.organization_id)
             projected = services.project(run)
         self.assertEqual((projected["comparison_outcome"], projected["freshness"], projected["current_reliance"]),
                          ("MATCHED", "CURRENT", "UNKNOWN"))
@@ -160,6 +164,7 @@ class FreshnessCases(FreshnessMixin, ComparisonCases):
         for stored in (run, replay_run):
             self.assertEqual(self.assess(stored), "STALE")
         with transaction.atomic():
+            enter(run.organization_id)
             stale = services.project(run)
         oracle = json.loads((self.fixture_dir / "scenarios.json").read_text(encoding="utf-8"))
         s3 = next(row for row in oracle["scenarios"] if row["id"] == "S3")

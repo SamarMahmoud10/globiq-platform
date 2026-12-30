@@ -150,6 +150,8 @@ class ComparisonCases(LinkCases):
         self.ex.version("IV-02", document=run.invoice_document_id)
         # O36 derives freshness inside an owning PostgreSQL transaction (WP-M4-01).
         with transaction.atomic():
+            from sign_in_fixture import enter
+            enter(run.organization_id)
             stale = services.project(run)
         oracle = json.loads((self.fixture_dir / "scenarios.json").read_text(encoding="utf-8"))
         s3 = next(row for row in oracle["scenarios"] if row["id"] == "S3")["expected"]
