@@ -45,7 +45,7 @@ class MembershipCases(unittest.TestCase):
                 identity_documentreadgrant, identity_documentversion, identity_uploadintent,
                 identity_documentgrant, identity_document,
                 identity_casegrant, identity_tradecase,
-                identity_membershipevent, identity_admingrant, identity_invitation,
+                identity_authorizationevidence, identity_membershipevent, identity_admingrant, identity_invitation,
                 identity_founderbootstrap, identity_membership, identity_organization,
                 identity_sessiongrant, identity_securityevent RESTART IDENTITY;
             UPDATE auth_user SET is_active=true, is_staff=false, is_superuser=false;

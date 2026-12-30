@@ -198,7 +198,7 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 28
+EXERCISES = 42
 RUNTIME = "globiq_local_runtime"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
 RUNTIME_GRANTS = f"""
@@ -219,6 +219,9 @@ RUNTIME_GRANTS = f"""
     GRANT SELECT ON identity_casegrant, identity_documentgrant TO {RUNTIME};
     GRANT SELECT, INSERT ON identity_tradecase, identity_document, identity_documentversion, identity_uploadintent,
         identity_committedintent, identity_auditdecisionrecord TO {RUNTIME};
+    GRANT SELECT ON identity_policyversion, identity_membershipversion TO {RUNTIME};
+    GRANT SELECT, INSERT ON identity_rightsversion TO {RUNTIME};
+    GRANT INSERT ON identity_authorizationevidence, identity_refusalsignal TO {RUNTIME};
     CREATE ROLE globiq_case_custodian;
     CREATE ROLE globiq_document_custodian;
     GRANT SELECT ON identity_organization, identity_membership, identity_tradecase
@@ -241,6 +244,7 @@ def membership_suite():
     from django.test import override_settings
     import psycopg
     from globiq.platform.identity import email_accounts
+    import evidence_effects
     import membership_effects
     import trade_effects
 
@@ -273,7 +277,8 @@ def membership_suite():
                 admin.execute("""
                     TRUNCATE identity_membershipevent, identity_admingrant, identity_invitation,
                         identity_founderbootstrap, identity_membership, identity_organization,
-                        identity_sessiongrant, identity_securityevent, identity_auditdecisionrecord CASCADE;
+                        identity_sessiongrant, identity_securityevent, identity_auditdecisionrecord,
+                        identity_membershipversion, identity_rightsversion, identity_refusalsignal CASCADE;
                     UPDATE auth_user SET is_active=true;
                     UPDATE identity_accountsecurity SET locked=false;
                 """)
@@ -289,7 +294,8 @@ def membership_suite():
             if cursor.fetchone()[0] != RUNTIME:
                 raise AssertionError("The exercises must not run as the owner of the tables")
         suite = unittest.TestSuite()
-        for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers, trade_effects.TradeEffects):
+        for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers, trade_effects.TradeEffects,
+                         evidence_effects.EvidenceEffects):
             suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
                 type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
         with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):
@@ -334,6 +340,9 @@ def main():
             # Rebuild only this temporary database for the migration scenarios.
             from django.core.management import call_command
             call_command("flush", interactive=False, verbosity=0)
+            # The flush also emptied the policies that migration 0019 keeps. This reverses it and applies it again.
+            call_command("migrate", "identity", "0018", interactive=False, verbosity=0)
+            call_command("migrate", interactive=False, verbosity=0)
             membership_exercises()
             call_command("flush", interactive=False, verbosity=0)
             checks()

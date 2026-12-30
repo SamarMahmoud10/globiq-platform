@@ -18,15 +18,17 @@ PLATFORM = "apps/api/src/globiq/platform"
 COMMANDS, CLOCK = "identity/membership/services.py", "identity/clock.py"
 RESOLVER = "authorization/trusted_context.py"
 BINDING = "authorization/enforcement.py"
+EVIDENCE = "audit/evidence.py"
 EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
 ADMIN = "admin_now(context, actor_id, org_id)\n"
 # The check after the effect, removed from each of the four functions.
 UNCHECKED_EFFECT = [
     (COMMANDS, "            check_session()  # The slug insert may have waited.\n", ""),
     (COMMANDS, '"adminGrant": True})\n            check_session()\n', '"adminGrant": True})\n'),
-    (COMMANDS, f'"role": role}})\n            {ADMIN}', '"role": role})\n'),
+    (COMMANDS, f'before=0, after=1)\n            {ADMIN}', 'before=0, after=1)\n'),
+    (EVIDENCE, "actor = operation.qualify()", "actor = operation.actor"),  # The evidence checks once more.
     (COMMANDS, 'str(invitation.pk)})\n            qualified()\n', 'str(invitation.pk)})\n'),
-    (COMMANDS, f'after=state(member))\n    {ADMIN}', 'after=state(member))\n'),
+    (COMMANDS, f'after=member.revision)\n    {ADMIN}', 'after=member.revision)\n'),
 ]
 LOCK_ENROLLMENT = ("            enrollment = FounderBootstrap.objects.select_for_update()"
                    ".filter(user_id=actor_id).first()\n")
@@ -63,6 +65,17 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
                                "test_an_admin_grant_revoked_during_the_wait_denies_the_command"]),
     "second account of the administrator accepted": ([(COMMANDS, "is None or eligibility.same_person(", "is None or False and eligibility.same_person(")],
                                                      ["test_a_command_acts_on_another_active_person_only"]),
+    "effect kept without its evidence": ([
+        (EVIDENCE, "            raise\n\n    return kept", "            return None\n\n    return kept"),
+        (EVIDENCE, "            return record(*args, **facts)\n",
+         "            from django.db import transaction\n            with transaction.atomic():\n"
+         "                return record(*args, **facts)\n")],
+        ["test_effect_audit_receipt_and_evidence_are_kept_together_or_not_at_all"]),
+    "latest version used for old evidence": ([(EVIDENCE, "return following is None or moment < following.effective_from",
+                                               "return following is None")],
+                                             ["test_old_evidence_uses_the_versions_of_its_moment"]),
+    "effect not compared": ([(EVIDENCE, "receipts[0].actor_id, receipts[0].effect_id)", "receipts[0].actor_id, row.effect_id)")],
+                            ["test_a_record_that_does_not_match_is_unknown_and_is_not_repaired"]),
     "first of two memberships chosen": ([(RESOLVER, "if len(rows) > 1:", "if False:")],
                                         ["test_two_active_memberships_are_inconsistent_and_none_is_chosen"]),
 }
@@ -75,7 +88,8 @@ def one(name):
     patches, tests = DEFECTS[name]
     with TemporaryDirectory(prefix="defect-") as folder:
         copy = Path(folder)
-        for part in ("apps/api/src", "scripts/dev", "tests/integration/vs001_session"):
+        for part in ("apps/api/src", "scripts/dev", "tests/integration/vs001_session", "tests/fixtures/synthetic",
+                     "tests/integration/postgres/wp_m3_01/fixtures", "packages/contracts/vs-001/contracts"):
             shutil.copytree(ROOT / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
         for file, text, replacement in patches:
             path = copy / PLATFORM / file

@@ -919,8 +919,10 @@ class LateProvenanceCases(ComparisonCases):
         real, inserted = provenance.record_applied, []
 
         def delayed(*args):
-            inserted.append(real(*args).effect_id)
+            receipt = real(*args)
+            inserted.append(receipt.effect_id)
             self.sleep_past(expires)
+            return receipt
 
         with patch.object(provenance, "record_applied", side_effect=delayed), self.assertRaises(Denied):
             self.claim(invoice, owner)

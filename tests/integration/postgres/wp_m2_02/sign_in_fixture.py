@@ -5,8 +5,9 @@ module enrolls each user under `<username>@example.test`, as the database admini
 disposable cluster. The runtime role receives only what a sign-in needs. It never gets a write
 on the credential table.
 
-Migration 0018 refuses its reversal while a credential exists. A runner that proves an older
-migration calls clear() first, so the guard of 0018 stays whole and the older guard is reached.
+Migration 0018 refuses its reversal while a credential exists, and 0019 while kept evidence exists. A
+runner that proves an older migration calls clear() first, so both guards stay whole and the older
+guard is reached.
 """
 from threading import Lock
 
@@ -37,6 +38,10 @@ def enrolled(username):
                 GRANT SELECT ON identity_admingrant TO {RUNNER};
                 GRANT SELECT, INSERT ON identity_signinfailure TO {RUNNER};
                 GRANT USAGE ON identity_signinfailure_id_seq TO {RUNNER};
+                -- The kept authorization evidence of a protected change, and the signal of a refused try.
+                GRANT SELECT ON identity_policyversion, identity_membershipversion TO {RUNNER};
+                GRANT SELECT, INSERT ON identity_rightsversion TO {RUNNER};
+                GRANT INSERT ON identity_authorizationevidence, identity_refusalsignal TO {RUNNER};
                 INSERT INTO identity_emailcredential(user_id, email_key, state, created_at, verified_at)
                     SELECT id, lower(username) || '@example.test', 'VERIFIED', clock_timestamp(), clock_timestamp()
                     FROM auth_user ON CONFLICT DO NOTHING;
@@ -49,8 +54,8 @@ def enrolled(username):
 
 
 def clear():
-    """Before a reversal: remove the synthetic credentials, if any suite step created them."""
+    """Before a reversal: remove the synthetic credentials and evidence, if any suite step created them."""
     with _lock:
         if _state["enrolled"]:
-            _admin("DELETE FROM identity_emailcredential;")
+            _admin("DELETE FROM identity_emailcredential; TRUNCATE identity_authorizationevidence;")
             _state["enrolled"] = frozenset()

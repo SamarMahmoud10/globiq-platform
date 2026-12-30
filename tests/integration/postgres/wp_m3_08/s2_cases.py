@@ -41,7 +41,8 @@ class ComparisonS2Cases(LinkS2Cases):
             self.link()
         else:
             # Simulate a persisted link with missing O22 commit evidence.
-            with patch.object(link_services, "record_applied", return_value=None):
+            with patch.object(link_services, "record_applied", return_value=None), \
+                    patch.object(link_services, "record_receipt"):
                 self.link()
         link = VersionScopeLink.objects.get(organization_id=self.scope[0])
         binding = self.grants["LINK_READ"].actor

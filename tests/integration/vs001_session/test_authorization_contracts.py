@@ -10,6 +10,7 @@ import ast
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timezone
+from importlib import import_module
 from itertools import product
 import logging
 from types import SimpleNamespace
@@ -24,6 +25,8 @@ from django.http import HttpResponse  # noqa: E402
 from django.test import RequestFactory, SimpleTestCase  # noqa: E402
 
 from globiq.capabilities.trade_execution.cases import views as case_views  # noqa: E402
+from globiq.platform.audit import evidence, refusals  # noqa: E402
+from globiq.platform.audit.evidence_models import AuthorizationEvidence, RefusalSignal  # noqa: E402
 from globiq.platform.authorization import denial, enforcement, registry  # noqa: E402
 from globiq.platform.authorization.eligibility import (  # noqa: E402
     Basis, Eligibility, Outcome, Reason, TenantScope, evaluate, fits, issue_scope, same_person, scope_fits,
@@ -124,6 +127,35 @@ class ContractTables(SimpleTestCase):
             if row["auditRequirement"] == "MANDATORY" and row["qualification"] != "BLOCKED_POLICY"})
         self.assertFalse(registry.audit_required("finding.disposition.record", "O30"))
         self.assertFalse(registry.audit_required("case.open", None))
+
+    def test_the_kept_policies_are_the_bound_obligations(self):
+        """Migration 0019 keeps revision 1 of each obligation that the product binds, and no other."""
+        kept = import_module("globiq.platform.identity.migrations.0019_authorization_evidence").POLICIES
+        for action, *terms in kept:
+            self.assertEqual((*terms, terms[1] == "OPERATIONAL_ROLE"), evidence.policy_terms(action), action)
+            self.assertTrue(registry.audit_required(action, terms[0]), action)
+        required = {action for action in OBLIGATIONS if registry.audit_required(action, OBLIGATIONS[action].operation)}
+        self.assertEqual(required - {action for action, *_ in kept}, {"review.hold.resolve"})  # The product has no such command.
+        self.assertEqual({action for action, *_ in kept} - set(evidence.EFFECTS),
+                         {"membership.invite", "membership.role.change", "membership.suspend", "membership.remove"})
+
+    def test_the_evidence_and_the_signal_are_closed(self):
+        """QA-EP04-072-06, 07 and 18: a field outside the list refuses the whole record."""
+        schema = load(INTERNAL + "ic-ep04-072.v1.schema.json")["$defs"]
+        event = {"eventId": "id", "correlationId": "correlation_id", "recordedAt": "recorded_at",
+                 "category": "category", "outcome": "outcome"}
+        self.assertEqual(set(schema["denialEvent"]["properties"]), {*event, "actor"})
+        self.assertEqual({field.name for field in RefusalSignal._meta.fields},
+                         {*event.values(), "user_id", "organization_id", "membership_id"})
+        for extra in ("token", "target", "resource_id_requested", "kind", "worker"):
+            with self.assertRaises(TypeError):
+                AuthorizationEvidence(**{extra: "x"})
+            with self.assertRaises(TypeError):
+                RefusalSignal(**{extra: "x"})
+            with self.assertRaises(TypeError):
+                refusals.signal(None, refusals.Category.AUTHORIZATION, **{extra: "x"})
+        with self.assertRaises(ValueError):
+            refusals.signal(None, "SOMETHING")
 
     def test_the_safe_replies_equal_the_contract(self):
         table = load("contracts/mixed/ic-ep04-071.v1.map.json")["mapping"]
@@ -343,7 +375,8 @@ class OneRun(SimpleTestCase):
         """The names are constants of the owners. A new binding must be added here on purpose."""
         found = {}
         for file in (REPO / "apps/api/src/globiq").rglob("*.py"):
-            if file.name in ("registry.py", "case_authority.py"):
+            # The tables themselves, the kept policies and the evidence of the effects bind nothing.
+            if file.name in ("registry.py", "case_authority.py", "evidence.py") or file.parent.name == "migrations":
                 continue
             for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Constant) and node.value in ACTIONS:
