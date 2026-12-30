@@ -84,6 +84,25 @@ Agent and review screens. Open one only when it reads real data that its own API
 They share one frame (header, progress bar, card). Without a Backend the code `472961` is accepted (any other code shows the
 "wrong code" shake); see `DEMO_VERIFY_CODE` in `src/config/auth.js` and the endpoints listed in `src/services/authApi.js`.
 
+## Continuous integration
+
+[`.github/workflows/frontend-ci.yml`](../../.github/workflows/frontend-ci.yml), job `frontend-ci`.
+It runs on every pull request, every push to `main`, and by hand (`workflow_dispatch`).
+To run the same checks here, in `apps/web`, with the Node version in `.nvmrc`:
+
+    npm ci --no-audit --no-fund
+    npm test
+    npm run build
+
+It does not lint or type-check (neither is configured), audit dependencies, or open a browser.
+The credential and large-file scans stay in the Docs integrity workflow.
+
+When it fails, open the failed step in the run:
+
+- **Install**: `package.json` and `package-lock.json` disagree (run `npm install` and commit both), or the registry could not be reached (re-run the job).
+- **Tests**: run `npm test` locally. Fix the code, or the test if the intended behaviour changed. Do not skip or delete a test to get a green run.
+- **Build**: run `npm run build` locally.
+
 ## Before this goes on a real server
 
 The built site carries a Content-Security-Policy `<meta>` tag (see `vite.config.js`). The web
