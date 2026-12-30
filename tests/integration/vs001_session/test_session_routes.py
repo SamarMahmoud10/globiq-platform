@@ -201,18 +201,17 @@ class ContextRoute(SessionRouteCase):
 
     @classmethod
     def row(cls, body=None, **changes):
-        body = body or {"organization": {"id": None, "name": None},
-                        "membership": {"id": None, "operationalRole": None, "revision": None, "adminGrant": False}}
-        member, organization = body["membership"], body["organization"]
+        own = {name: changes.pop(name) for name in ("revision", "role", "organization_name") if name in changes}
+        memberships = [] if body is None else [{
+            "id": body["membership"]["id"], "role": body["membership"]["operationalRole"],
+            "revision": body["membership"]["revision"], "admin_grant": body["membership"]["adminGrant"],
+            "organization_id": body["organization"]["id"], "organization_name": body["organization"]["name"], **own}]
         return SimpleNamespace(**{
             "user": cls.USER, "user_id": 1042, "binding": BINDING, "is_current": True, "is_eligible": True,
-            "member_id": member["id"], "member_role": member["operationalRole"],
-            "member_revision": member["revision"], "member_organization_id": organization["id"],
-            "member_organization_name": organization["name"], "has_admin_grant": member["adminGrant"],
-            "checked_at": datetime.now(timezone.utc), **changes})
+            "memberships": memberships, "checked_at": datetime.now(timezone.utc), **changes})
 
-    def answer(self, rows, path="/auth/context/", **headers):
-        read = {"side_effect": rows} if isinstance(rows, Exception) else {"return_value": rows}
+    def answer(self, grant, path="/auth/context/", **headers):
+        read = {"side_effect": grant} if isinstance(grant, Exception) else {"return_value": grant}
         with (mock.patch.object(TrustedContext, "_read", **read),
               mock.patch.object(trusted_context, "session_digest", return_value="synthetic"),
               mock.patch("django.contrib.auth.middleware.get_user", return_value=self.USER)):
@@ -223,15 +222,16 @@ class ContextRoute(SessionRouteCase):
     def test_every_published_answer(self):
         names = {name for name in PUBLISHED if name.startswith("context-")}
         self.assertEqual(len(names), 11)
-        answers = {name: self.answer([self.row(PUBLISHED[name]["body"])])
+        answers = {name: self.answer(self.row(PUBLISHED[name]["body"]))
                    for name in names if name.startswith("context-200-active")}
-        answers["context-200-noActiveMembership"] = self.answer([self.row()])
-        answers["context-401-AUTHENTICATION_REQUIRED"] = self.answer([])
+        answers["context-200-noActiveMembership"] = self.answer(self.row())
+        answers["context-401-AUTHENTICATION_REQUIRED"] = self.answer(None)
         answers["context-503-CONTEXT_UNAVAILABLE"] = self.answer(OperationalError("synthetic"))
-        answers["context-503-CONTEXT_INCONSISTENT"] = self.answer([self.row(self.ACTIVE), self.row(self.ACTIVE)])
+        answers["context-503-CONTEXT_INCONSISTENT"] = self.answer(
+            self.row(self.ACTIVE, memberships=self.row(self.ACTIVE).memberships * 2))
         answers["context-500-INTERNAL_ERROR"] = self.answer(KeyError("synthetic"))
         with override_settings(ORGANIZATION_CONTEXT_POLICY=lambda _: False):
-            answers["context-403-CONTEXT_ACCESS_DENIED-with-binding"] = self.answer([self.row(self.ACTIVE)])
+            answers["context-403-CONTEXT_ACCESS_DENIED-with-binding"] = self.answer(self.row(self.ACTIVE))
         from globiq.platform.identity.membership.views import CurrentContextView
         with (mock.patch.object(CurrentContextView, "permission_classes", [BeforeResolutionDenial]),
               mock.patch.object(TrustedContext, "resolve") as resolve):
@@ -251,22 +251,22 @@ class ContextRoute(SessionRouteCase):
         other = SimpleNamespace(**{**vars(self.USER), "get_session_auth_hash": lambda: "changed"})
         for changes in ({"is_current": False}, {"is_eligible": False}, {"is_eligible": None}, {"user": other}):
             with self.subTest(changes):
-                self.assertPublished(self.answer([self.row(self.ACTIVE, **changes)]),
+                self.assertPublished(self.answer(self.row(self.ACTIVE, **changes)),
                                      "context-401-AUTHENTICATION_REQUIRED")
         self.assertPublished(self.http.get("/auth/context/", secure=True), "context-401-AUTHENTICATION_REQUIRED")
 
     def test_facts_that_the_contract_cannot_carry_are_inconsistent(self):
-        for changes in ({"member_revision": 0}, {"member_role": "ADMIN"}, {"member_role": ""},
-                        {"member_organization_name": " "}):
+        for changes in ({"revision": 0}, {"role": "ADMIN"}, {"role": ""},
+                        {"organization_name": " "}):
             with self.subTest(changes):
-                self.assertPublished(self.answer([self.row(self.ACTIVE, **changes)]),
+                self.assertPublished(self.answer(self.row(self.ACTIVE, **changes)),
                                      "context-503-CONTEXT_INCONSISTENT")
 
     def test_invalid_bindings_never_reach_the_policy(self):
         policy = mock.Mock(return_value=False)
         with override_settings(ORGANIZATION_CONTEXT_POLICY=policy):
             for value in (None, "", BINDING + "\n", "x" * 43):
-                self.assertPublished(self.answer([self.row(self.ACTIVE, binding=value)]),
+                self.assertPublished(self.answer(self.row(self.ACTIVE, binding=value)),
                                      "context-401-AUTHENTICATION_REQUIRED")
             policy.assert_not_called()
 
@@ -277,11 +277,11 @@ class ContextRoute(SessionRouteCase):
         for policy, name in ((lambda _: None, "context-503-CONTEXT_UNAVAILABLE"),
                              (broken, "context-500-INTERNAL_ERROR"), (lambda _: True, "context-200-activeReviewer")):
             with self.subTest(name), override_settings(ORGANIZATION_CONTEXT_POLICY=policy):
-                self.assertPublished(self.answer([self.row(self.ACTIVE)]), name)
+                self.assertPublished(self.answer(self.row(self.ACTIVE)), name)
         self.assertIsNone(settings.ORGANIZATION_CONTEXT_POLICY)
 
     def test_hints_framework_errors_and_outages(self):
-        hinted = self.answer([self.row(self.ACTIVE)], "/auth/context/?organization_id=foreign&adminGrant=true",
+        hinted = self.answer(self.row(self.ACTIVE), "/auth/context/?organization_id=foreign&adminGrant=true",
                              HTTP_X_ORGANIZATION_ID="foreign", HTTP_X_ROLE="ADMIN", HTTP_ACCEPT="text/html")
         self.assertPublished(hinted, "context-200-activeReviewer")
         self.assertPublished(self.answer(InterfaceError("synthetic")), "context-503-CONTEXT_UNAVAILABLE")

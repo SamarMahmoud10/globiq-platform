@@ -53,6 +53,7 @@ from globiq.platform.identity.membership.services import Denied, users_locked
 from globiq.platform.identity.models import AccountSecurity, Person
 from globiq.platform.identity.services import resolve, revoke_all, session_digest
 from scope_review_cases import snapshot
+from sign_in_fixture import enter
 from wp_m2_01 import RUNNER
 
 # Artifact identity reference -> disposable actor label. Each label is a
@@ -323,7 +324,7 @@ class RecheckCases(unittest.TestCase):
 
     def register_disclosure(self, row, grant, link, profile, label):
         """Register the facts one approved result-grant row states, for actual disposable rows."""
-        member = Membership.objects.get(pk=self.ex.actors[label].pk)
+        member = Membership.objects.using("custody").get(pk=self.ex.actors[label].pk)
         rights = row["source_disclosure_rights"]
         endpoints = self.endpoints_of(profile)
         refs = (rights["invoice_version_ref"], rights["packing_version_ref"])
@@ -514,7 +515,7 @@ class RecheckCases(unittest.TestCase):
             return recheck._committed_coverage(link, RECHECK)
 
     def recheck_scope(self, link, prior, coverage, label):
-        member = Membership.objects.get(pk=self.ex.actors[label].pk)
+        member = Membership.objects.using("custody").get(pk=self.ex.actors[label].pk)
         return recheck_authority.Scope(
             member.user_id, self.people_ids[label], session_digest(self.requests[label]),
             member.pk, member.revision, member.role, member.organization_id, link.case_id, link.pk,
@@ -532,7 +533,7 @@ class RecheckCases(unittest.TestCase):
         rows = {row["action"]: row for row in self.inputs["link_recheck_authority"]["recheck_rights"]
                 if row["actor_ref"] == REQUESTERS[label]}
         self.assertEqual(sorted(rows), ["O24", "O24_RESULT"])
-        self.assertEqual(rows["O24"]["required_role"], Membership.objects.get(
+        self.assertEqual(rows["O24"]["required_role"], Membership.objects.using("custody").get(
             pk=self.ex.actors[label].pk).role)
         self.assertEqual((rows["O24"]["required_prior_pair_ref"], rows["O24"]["pair_ref"]),
                          (ORIGINAL.pair_ref, RECHECK.pair_ref))
@@ -633,6 +634,7 @@ class RecheckCases(unittest.TestCase):
 
     def assess(self, run):
         with transaction.atomic():
+            enter(run.organization_id)
             return freshness.assess_freshness(organization_id=run.organization_id, case_id=run.case_id,
                                               run_id=run.pk, expected_revision=run.revision)
 
@@ -806,7 +808,7 @@ class RecheckCases(unittest.TestCase):
         self.assertEqual((run.comparison_outcome, run.differences, run.freshness_at_creation,
                           run.current_reliance, run.invoice_version_number, run.packing_version_number),
                          ("MATCHED", [], "CURRENT", "UNKNOWN", 2, 1))
-        self.assertEqual(Membership.objects.get(pk=run.membership_id).role, "CONTRIBUTOR")
+        self.assertEqual(Membership.objects.using("custody").get(pk=run.membership_id).role, "CONTRIBUTOR")
         self.assertEqual(self.runs(), 2)
         self.assertEqual(ComparisonRun.objects.filter(pk=prior.pk).values().get(), before)
         self.assertEqual(self.assess(prior), freshness.STALE)
@@ -822,7 +824,7 @@ class RecheckCases(unittest.TestCase):
         result = self.recheck(link, prior, label="recipient")
         run = ComparisonRun.objects.get(link_id=link.pk)
         self.assert_result(result, run)
-        self.assertEqual(Membership.objects.get(pk=run.membership_id).role, "REVIEWER")
+        self.assertEqual(Membership.objects.using("custody").get(pk=run.membership_id).role, "REVIEWER")
         self.assertEqual(self.runs(), 2)
         self.assertEqual(self.disclosures(run, recheck.DISCLOSURE_OPERATION), (1, 1))
         evidence("reviewer_o24", run=run.pk, prior=prior.pk, role="REVIEWER")
@@ -1150,7 +1152,8 @@ class RecheckCases(unittest.TestCase):
         def coverage(profile):
             with transaction.atomic():
                 actor = resolve(self.request)[1]
-                member = Membership.objects.get(pk=self.ex.actors["reviewer"].pk)
+                member = Membership.objects.using("custody").get(pk=self.ex.actors["reviewer"].pk)
+                enter(member.organization_id)
                 locked = users_locked(actor.user_id,
                                       *(m.actor_id for m in self.facts[invoice.scope].makers))
                 _, fixture, family, digest = profile.endpoints[0]
@@ -1651,7 +1654,7 @@ class RecheckCases(unittest.TestCase):
             }, original_link), o23_receipt.payload_digest)
 
         # Same cardinality, different names or nesting, and changed freshness.
-        member = Membership.objects.get(pk=self.ex.actors["requester"].pk)
+        member = Membership.objects.using("custody").get(pk=self.ex.actors["requester"].pk)
 
         def digest(**changes):
             args = {"event_id": receipt.effect_id, "command_audit_id": command.audit_id, "member": member,

@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 from test_session_routes import REPO, load  # Also prepares Django.
 
+from django.apps import apps  # noqa: E402
 from django.db import OperationalError  # noqa: E402
 from django.http import HttpResponse  # noqa: E402
 from django.test import RequestFactory, SimpleTestCase  # noqa: E402
@@ -33,6 +34,7 @@ from globiq.platform.authorization.eligibility import (  # noqa: E402
 )
 from globiq.platform.authorization.registry import ACTIONS, ACTION_PATHS, OBLIGATIONS, DataPath  # noqa: E402
 from globiq.platform.authorization import trusted_context as context  # noqa: E402
+from globiq.platform.identity import tenancy  # noqa: E402
 from globiq.platform.identity.membership.errors import AuthorityUnavailable, Denied, SessionEnded  # noqa: E402
 from globiq.platform.identity.middleware import private  # noqa: E402
 
@@ -515,6 +517,64 @@ class ProtectedAnswers(SimpleTestCase):
         self.assertEqual(answers[AuthorityUnavailable], answers[OperationalError])
         self.assertEqual(answers[KeyError], (500, b'{"detail":"Something went wrong."}'))
         self.assertEqual(answers[RuntimeError], answers[KeyError])
+
+
+class TenantContract(SimpleTestCase):
+    """What needs no database. The policies themselves are proven in isolation_effects.py."""
+
+    PROOF_CALLS = {  # Each module that proves a company or a person, and on which basis.
+        "platform/audit/evidence.py": {"EVIDENCE_READER"},
+        "platform/authorization/case_authority.py": {"CUSTODIAN"},
+        "platform/authorization/document_authority.py": {"CUSTODIAN"},
+        "platform/authorization/document_read_authority.py": {"CUSTODIAN"},
+        "platform/authorization/enforcement.py": {"ACTOR"},
+        "platform/authorization/evidence_authority.py": {"CUSTODIAN"},
+        "platform/authorization/extraction_authority.py": {"CUSTODIAN"},
+        "platform/authorization/extraction_worker_authority.py": {"CUSTODIAN", "WORKER"},
+        "platform/authorization/provenance_authority.py": {"CUSTODIAN"},
+        "platform/identity/membership/services.py": {"ENROLLMENT", "INVITATION"},
+    }
+
+    def test_every_table_has_a_class(self):
+        tables = {model._meta.db_table for model in apps.get_models(include_auto_created=True)
+                  if model._meta.app_label == "identity"}
+        self.assertEqual(tables | {"auth_user", "identity_tenantproofkey"}, set(tenancy.TABLES))
+        self.assertLessEqual({f"identity_{name}" for name in (
+            "organization", "membership", "admingrant", "invitation", "membershipevent")},
+            {name for name, kind in tenancy.TABLES.items() if kind is tenancy.Table.TENANT})
+
+    def test_only_the_listed_modules_prove_a_company(self):
+        source, found = REPO / "apps/api/src/globiq", {}
+        for path in source.rglob("*.py"):
+            name = path.relative_to(source).as_posix()
+            text = path.read_text(encoding="utf-8")
+            if name in ("platform/identity/tenancy.py", "platform/identity/migrations/0020_tenant_isolation.py"):
+                continue
+            self.assertNotIn("_proof", text.replace("identity_tenantproofkey", ""), name)
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "enter" \
+                        and getattr(node.func.value, "id", None) == "tenancy":
+                    found.setdefault(name, set()).add(node.args[1].attr)
+                elif isinstance(node, ast.ImportFrom) and (node.module or "").endswith("tenancy"):
+                    self.fail(f"{name} imports a part of the tenancy module, which this test cannot follow")
+        self.assertEqual(found, self.PROOF_CALLS)
+
+    def test_a_proof_needs_a_key_a_basis_and_a_transaction(self):
+        for key in ("", "x" * 31):
+            with self.settings(TENANT_PROOF_KEY=key), self.assertRaises(AuthorityUnavailable):
+                tenancy.enter(uuid4(), tenancy.Basis.ACTOR)
+        with self.settings(TENANT_PROOF_KEY="x" * 32):
+            with self.assertRaises(AuthorityUnavailable):  # No transaction, and no PostgreSQL.
+                tenancy.enter(uuid4(), tenancy.Basis.ACTOR)
+            for basis in (None, "ACTOR", "ADMIN"):
+                with self.assertRaises(TypeError):
+                    tenancy.enter(uuid4(), basis)
+            for person in (None, "7", True, uuid4()):
+                with self.assertRaises(TypeError):
+                    tenancy.prove_actor(person)
+        for schema in ("a b", "x; DROP", "é", ""):
+            with self.assertRaises(ValueError):
+                tenancy.provisioning(schema)
 
 
 if __name__ == "__main__":

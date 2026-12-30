@@ -57,10 +57,10 @@ def provision_identities():
 
 class AuthorizationCases(unittest.TestCase):
     def setUp(self):
-        Membership.objects.filter(organization_id=ORG).update(status="ACTIVE", revision=1)
-        Membership.objects.filter(user_id=self.actors["reviewer"]).update(role=Role.REVIEWER)
+        Membership.objects.using("custody").filter(organization_id=ORG).update(status="ACTIVE", revision=1)
+        Membership.objects.using("custody").filter(user_id=self.actors["reviewer"]).update(role=Role.REVIEWER)
         reset_resource(self.actors)
-        self.members = {m.user_id: m.pk for m in Membership.objects.all()}
+        self.members = {m.user_id: m.pk for m in Membership.objects.using("custody").all()}
         self.port = AuthorizationPort(FixtureOwner())
 
     def authenticated_request(self, name, **headers):
@@ -185,7 +185,7 @@ class AuthorizationCases(unittest.TestCase):
             HTTP_X_TENANT_ID=str(ORG), HTTP_X_RESOURCE_ID=str(COMPARISON),
             HTTP_X_ACTION="read_detail", HTTP_X_PURPOSE="internal_case_work", HTTP_X_RIGHTS_CHECKED="true",
         )
-        self.assertTrue(AdminGrant.objects.filter(membership_id=self.members[self.actors["admin"]]).exists())
+        self.assertTrue(AdminGrant.objects.using("custody").filter(membership_id=self.members[self.actors["admin"]]).exists())
         self.assert_blocked(self.detail(admin, "admin"))
         self.assertEqual(self.detail(admin, "admin", action=Action.REVIEW_VERSION).reason, "operational_role_required")
         reviewer = self.authenticated_request("reviewer")

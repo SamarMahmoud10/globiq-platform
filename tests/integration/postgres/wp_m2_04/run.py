@@ -24,7 +24,7 @@ def proof(cluster):
     import django
     from django.conf import settings
     from django.core.management import call_command
-    from django.db import connection
+    from django.db import connection, connections
 
     cluster.provision()
     database, endpoint = identity_runner.database_for(cluster, MIGRATOR)
@@ -33,7 +33,7 @@ def proof(cluster):
     config = importlib.import_module("globiq.config.settings")
     settings.configure(**{
         **{key: getattr(config, key) for key in vars(config) if key.isupper()},
-        "DATABASES": {"default": database},
+        "DATABASES": {"default": dict(database), "custody": dict(database)},
     })
     django.setup()
     try:
@@ -84,7 +84,7 @@ def proof(cluster):
             "full_stage11_suite": "NOT_RUN",
         }), flush=True)
     finally:
-        connection.close()
+        connections.close_all()
         os.environ.pop("GLOBIQ_SECRET_KEY", None)
 
 

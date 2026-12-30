@@ -5,7 +5,9 @@ Not a runner. Two hosts supply a database and four synthetic accounts:
   * developer_postgres.py                 a private temporary cluster of one machine. A developer check, not evidence.
 
 A host class sets RUNTIME (the role of the application), PEOPLE (four usernames) and CREDENTIAL, and implements
-reset(), address(username) and owner() (an autocommit psycopg connection of the owner of the tables).
+reset(), address(username) and owner() (an autocommit psycopg connection of the owner of the tables). The Django
+alias "custody" is the same owner. Both see the rows of every company. The application's own connection shows
+nothing outside a proven transaction, so a check through it would pass on an empty answer.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -25,8 +27,10 @@ from globiq.platform.identity.membership.models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent, Organization,
 )
 from globiq.platform.identity.models import SessionGrant
+from globiq.platform.identity.tenancy import RESOLVER
 
 COMMANDS = ("bootstrap", "invite", "accept", "role", "suspend", "remove")
+CUSTODY = "custody"
 NOBODY = {"status": "NO_ACTIVE_MEMBERSHIP", "organization": None, "membership": None}
 
 
@@ -135,7 +139,7 @@ class Workspace:
     def contend(self, hold, *actions, meanwhile=lambda: None, abandon=False):
         """Hold a lock, let each action wait for it in turn, act meanwhile, then let go."""
         with ThreadPoolExecutor(len(actions)) as pool:
-            with transaction.atomic():
+            with transaction.atomic(), transaction.atomic(using=CUSTODY):
                 hold()
                 waiting = []
                 for action in actions:
@@ -144,6 +148,7 @@ class Workspace:
                     waiting.append(future)
                 meanwhile()
                 transaction.set_rollback(abandon)
+                transaction.set_rollback(abandon, using=CUSTODY)
             return [future.result(timeout=20) for future in waiting]
 
     @staticmethod
@@ -163,7 +168,7 @@ class EffectTime(Workspace):
     @staticmethod
     def facts():
         """Every row that a membership command can write."""
-        return [list(model.objects.order_by("pk").values()) for model in (
+        return [list(model.objects.using(CUSTODY).order_by("pk").values()) for model in (
             Organization, FounderBootstrap, Membership, AdminGrant, Invitation, MembershipEvent)]
 
     def command(self, name):
@@ -183,13 +188,13 @@ class EffectTime(Workspace):
             token = self.ticket(admin, org, self.member)
             return self.member, recipient, lambda: self.post(
                 recipient, "/membership/invitations/accept/", {"invitation_token": token},
-            ), lambda: Invitation.objects.select_for_update().get(recipient_id=self.member)
+            ), lambda: Invitation.objects.using(CUSTODY).select_for_update().get(recipient_id=self.member)
         target = self.join(admin, org, recipient, self.member)
         kind, change = {"role": ("role", {"role": "REVIEWER"}), "suspend": ("status", {"status": "SUSPENDED"}),
                         "remove": ("status", {"status": "REMOVED"})}[name]
         return self.a, admin, lambda: self.change(
             admin, org, target, kind, revision=1, **change,
-        ), lambda: Membership.objects.select_for_update().get(pk=target)
+        ), lambda: Membership.objects.using(CUSTODY).select_for_update().get(pk=target)
 
     def expire(self, user_id):
         # The commands began before this moment, so CURRENT_TIMESTAMP would still call the session valid.
@@ -314,7 +319,7 @@ class EffectTime(Workspace):
         admin = self.client(self.a)
         before = self.facts()
         [reply] = self.contend(
-            lambda: Organization.objects.create(name="other", slug="fictional-a"),
+            lambda: Organization.objects.using(CUSTODY).create(name="other", slug="fictional-a"),
             lambda: self.post(admin, "/membership/organizations/", {"name": "x", "slug": "fictional-a"}),
             meanwhile=lambda: self.expire(self.a), abandon=True)
         self.assertNothing(reply, before)
@@ -361,7 +366,7 @@ class EffectTime(Workspace):
 
     def test_an_invitation_that_expires_during_the_wait_is_not_accepted(self):
         for _, _, _, run, _, before in self.each(["accept"]):
-            org = Organization.objects.get().pk
+            org = Organization.objects.using(CUSTODY).get().pk
             [reply] = self.contend(lambda: self.org_lock(org), run, meanwhile=lambda: self.sql(
                 "UPDATE identity_invitation SET expires_at=clock_timestamp()"))
             before[4] = self.facts()[4]
@@ -377,16 +382,16 @@ class EffectTime(Workspace):
 
             [reply] = self.contend(last_lock, run, meanwhile=note)
             self.assertOnce(reply, before)
-            self.assertGreater(MembershipEvent.objects.latest("pk").occurred_at, released[0])
+            self.assertGreater(MembershipEvent.objects.using(CUSTODY).latest("pk").occurred_at, released[0])
         # An insert waiting on a unique key can be the last wait, after all explicit locks.
         admin = self.client(self.b)
         released = []
         [reply] = self.contend(
-            lambda: Organization.objects.create(name="other", slug="contended"),
+            lambda: Organization.objects.using(CUSTODY).create(name="other", slug="contended"),
             lambda: self.post(admin, "/membership/organizations/", {"name": "second", "slug": "contended"}),
             meanwhile=note, abandon=True)
         self.assertEqual(reply.status_code, 201)
-        self.assertGreater(MembershipEvent.objects.latest("pk").occurred_at, released[0])
+        self.assertGreater(MembershipEvent.objects.using(CUSTODY).latest("pk").occurred_at, released[0])
 
 
 class ContextAnswers(Workspace):
@@ -412,7 +417,7 @@ class ContextAnswers(Workspace):
     def test_roles_and_admin_grants_are_separate_and_current(self):
         admin, client = self.client(self.a), self.client(self.member)
         org = self.company(admin)
-        own = Membership.objects.get(user_id=self.a).pk
+        own = Membership.objects.using(CUSTODY).get(user_id=self.a).pk
         self.assertContext(admin, 200, self.active(org, "fictional-a", own, "CONTRIBUTOR", True, 1))
         member = self.join(admin, org, client, self.member)
         self.assertContext(client, 200, self.active(org, "fictional-a", member, "VIEWER", False, 1))
@@ -481,7 +486,7 @@ class ContextAnswers(Workspace):
             reply = self.post(first, f"/membership/organizations/{other}/invitations/",
                               {"recipient_id": self.member, "role": "VIEWER"})
             self.assertEqual(reply.status_code, 503)
-            self.assertFalse(Invitation.objects.exists())
+            self.assertFalse(Invitation.objects.using(CUSTODY).exists())
         finally:
             self.sql("DELETE FROM identity_membership WHERE organization_id=%s AND user_id=%s", other, self.a)
             self.sql("CREATE UNIQUE INDEX identity_one_active_membership ON identity_membership (user_id) "
@@ -494,15 +499,17 @@ class ContextAnswers(Workspace):
         expected = self.context(client).json()
         for table in ("identity_membership", "identity_admingrant", "identity_organization", "identity_sessiongrant"):
             with self.subTest(table=table):
-                self.sql(f"REVOKE SELECT ON {table} FROM {self.RUNTIME}")
+                # The resolver reads the three facts of the membership. The application reads its own session.
+                reader = self.RUNTIME if table == "identity_sessiongrant" else RESOLVER
+                self.sql(f"REVOKE SELECT ON {table} FROM {reader}")
                 try:
                     self.assertContext(client, 503, UNAVAILABLE)
-                    before = MembershipEvent.objects.count()
+                    before = MembershipEvent.objects.using(CUSTODY).count()
                     self.assertEqual(self.post(client, f"/membership/organizations/{org}/invitations/",
                                                {"recipient_id": self.member, "role": "VIEWER"}).status_code, 503)
-                    self.assertEqual(MembershipEvent.objects.count(), before)
+                    self.assertEqual(MembershipEvent.objects.using(CUSTODY).count(), before)
                 finally:
-                    self.sql(f"GRANT SELECT ON {table} TO {self.RUNTIME}")
+                    self.sql(f"GRANT SELECT ON {table} TO {reader}")
                 self.assertContext(client, 200, expected)
 
     def test_an_installed_policy_restricts_without_organization_data(self):
@@ -577,7 +584,7 @@ class ContextAnswers(Workspace):
         self.assertTrue(all(answer in seen for answer in allowed), "Both commits must have been observed")
         with CaptureQueriesContext(connection) as queries:
             self.context(client)
-        self.assertEqual(sum("identity_membership" in query["sql"] for query in queries), 1)
+        self.assertEqual(sum("globiq_own_memberships" in query["sql"] for query in queries), 1)
 
     def test_under_lock_keeps_the_original_actor(self):
         def request_of(client):

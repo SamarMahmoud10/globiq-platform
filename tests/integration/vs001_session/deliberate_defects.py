@@ -1,4 +1,4 @@
-"""Break a temporary COPY of the code on purpose, and require that an exercise of membership_effects.py notices.
+"""Break a temporary COPY of the code on purpose, and require that an exercise notices.
 
     python tests/integration/vs001_session/deliberate_defects.py [name ...]
 
@@ -19,6 +19,7 @@ COMMANDS, CLOCK = "identity/membership/services.py", "identity/clock.py"
 RESOLVER = "authorization/trusted_context.py"
 BINDING = "authorization/enforcement.py"
 EVIDENCE = "audit/evidence.py"
+TENANCY, ISOLATION = "identity/tenancy.py", "identity/migrations/0020_tenant_isolation.py"
 EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
 ADMIN = "admin_now(context, actor_id, org_id)\n"
 # The check after the effect, removed from each of the four functions.
@@ -60,7 +61,7 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
     "outage reported as no membership": ([(RESOLVER, "return _unknown(Reason.AUTHORITY_UNAVAILABLE)",
                                            "return _deny(Reason.NO_ACTIVE_MEMBERSHIP)")],
                                          ["test_an_unreadable_fact_is_an_outage_and_never_a_missing_right"]),
-    "revoked grant counted": ([(RESOLVER, ", member__admingrant__revoked_at__isnull=True", "")],
+    "revoked grant counted": ([(ISOLATION, " AND g.revoked_at IS NULL", "")],
                               ["test_roles_and_admin_grants_are_separate_and_current",
                                "test_an_admin_grant_revoked_during_the_wait_denies_the_command"]),
     "second account of the administrator accepted": ([(COMMANDS, "is None or eligibility.same_person(", "is None or False and eligibility.same_person(")],
@@ -76,8 +77,31 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
                                              ["test_old_evidence_uses_the_versions_of_its_moment"]),
     "effect not compared": ([(EVIDENCE, "receipts[0].actor_id, receipts[0].effect_id)", "receipts[0].actor_id, row.effect_id)")],
                             ["test_a_record_that_does_not_match_is_unknown_and_is_not_repaired"]),
-    "first of two memberships chosen": ([(RESOLVER, "if len(rows) > 1:", "if False:")],
+    "first of two memberships chosen": ([(RESOLVER, "len(grant.memberships) > 1 or ", "")],
                                         ["test_two_active_memberships_are_inconsistent_and_none_is_chosen"]),
+    "policies not forced": ([(ISOLATION, 'yield f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY;"', 'yield ""')],
+                            ["test_the_catalog_protects_five_models_and_every_table_has_a_class"]),
+    "a second policy widens the tenant": ([(ISOLATION, "AS RESTRICTIVE USING", "AS PERMISSIVE USING")],
+                                          ["test_a_broad_permissive_policy_opens_nothing"]),
+    "one table without its policy": ([(ISOLATION, '    ("identity_admingrant", GRANTED,', '    ("identity_admingrant", "true",')],
+                                     ["test_each_command_on_each_table_stays_in_the_proven_company",
+                                      "test_without_a_proof_nothing_is_seen_or_written"]),
+    "signature not compared": ([(ISOLATION, "OR part[7] <> encode", "OR false AND part[7] <> encode")],
+                               ["test_a_forged_changed_expired_or_replayed_proof_shows_nothing"]),
+    "proof of an earlier transaction accepted": ([
+        (ISOLATION, "OR part[5] IS DISTINCT FROM pg_current_xact_id_if_assigned()::text", "OR false")],
+        ["test_a_forged_changed_expired_or_replayed_proof_shows_nothing"]),
+    "proof without an end": ([(ISOLATION, "OR part[6]::bigint <= extract(epoch FROM clock_timestamp())", "OR false")],
+                             ["test_a_forged_changed_expired_or_replayed_proof_shows_nothing"]),
+    "wrong key looks like no rows": ([(TENANCY, "if cursor.fetchone()[0] != str(subject):", "if False:")],
+                                     ["test_a_missing_or_different_key_is_an_outage_and_not_an_empty_company"]),
+    "worker with a membership accepted": ([
+        ("authorization/extraction_worker_authority.py", "            or tenancy.has_membership(actor)\n", "")],
+        ["test_the_worker_keeps_its_guards_and_sees_its_own_company_only"]),
+    "invitation from another company accepted": ([
+        (ISOLATION, 'migrations.RunSQL(ISSUER, "ALTER TABLE identity_invitation DROP CONSTRAINT invitation_issuer_scope;")',
+         "migrations.RunSQL('SELECT 1', '')")],
+        ["test_an_issuer_of_another_company_is_refused_for_everyone"]),
 }
 
 

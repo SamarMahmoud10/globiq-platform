@@ -198,30 +198,34 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 42
-RUNTIME = "globiq_local_runtime"
+EXERCISES = 61
+RUNTIME, SCHEMA_OWNER = "globiq_local_runtime", "globiq_local_schema_owner"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
+PROTECTED_GRANTS = f"""
+    GRANT SELECT ON identity_organization, identity_membership, identity_admingrant, identity_invitation,
+        identity_membershipevent, identity_membershipversion, identity_rightsversion TO {RUNTIME};
+    GRANT INSERT ON identity_organization, identity_membership, identity_admingrant, identity_invitation,
+        identity_membershipevent, identity_rightsversion, identity_authorizationevidence TO {RUNTIME};
+    GRANT UPDATE (status, role, revision) ON identity_membership TO {RUNTIME};
+    GRANT UPDATE (closed_at) ON identity_invitation TO {RUNTIME};
+"""
 RUNTIME_GRANTS = f"""
-    CREATE ROLE {RUNTIME};
+    CREATE ROLE {RUNTIME} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+    {PROTECTED_GRANTS}
     GRANT SELECT ON auth_user, identity_accountsecurity, identity_sessiongrant, identity_securityevent,
-        identity_emailcredential, identity_organization, identity_membership, identity_admingrant,
-        identity_founderbootstrap, identity_invitation, identity_membershipevent TO {RUNTIME};
+        identity_emailcredential, identity_founderbootstrap TO {RUNTIME};
     GRANT UPDATE (last_login) ON auth_user TO {RUNTIME};
-    GRANT INSERT ON identity_sessiongrant, identity_securityevent, identity_organization, identity_membership,
-        identity_admingrant, identity_invitation, identity_membershipevent TO {RUNTIME};
+    GRANT INSERT ON identity_sessiongrant, identity_securityevent TO {RUNTIME};
     GRANT SELECT, INSERT ON identity_signinfailure TO {RUNTIME};
     GRANT UPDATE (revoked_at) ON identity_sessiongrant TO {RUNTIME};
     GRANT UPDATE (organization_id) ON identity_founderbootstrap TO {RUNTIME};
-    GRANT UPDATE (status, role, revision) ON identity_membership TO {RUNTIME};
-    GRANT UPDATE (closed_at) ON identity_invitation TO {RUNTIME};
     GRANT USAGE ON identity_securityevent_id_seq, identity_signinfailure_id_seq, identity_membershipevent_id_seq
         TO {RUNTIME};
     GRANT SELECT ON identity_casegrant, identity_documentgrant TO {RUNTIME};
     GRANT SELECT, INSERT ON identity_tradecase, identity_document, identity_documentversion, identity_uploadintent,
         identity_committedintent, identity_auditdecisionrecord TO {RUNTIME};
-    GRANT SELECT ON identity_policyversion, identity_membershipversion TO {RUNTIME};
-    GRANT SELECT, INSERT ON identity_rightsversion TO {RUNTIME};
-    GRANT INSERT ON identity_authorizationevidence, identity_refusalsignal TO {RUNTIME};
+    GRANT SELECT ON identity_policyversion TO {RUNTIME};
+    GRANT INSERT ON identity_refusalsignal TO {RUNTIME};
     CREATE ROLE globiq_case_custodian;
     CREATE ROLE globiq_document_custodian;
     GRANT SELECT ON identity_organization, identity_membership, identity_tradecase
@@ -230,6 +234,28 @@ RUNTIME_GRANTS = f"""
     GRANT SELECT, INSERT ON identity_documentgrant TO globiq_document_custodian;
     GRANT USAGE ON identity_casegrant_id_seq TO globiq_case_custodian;
     GRANT USAGE ON identity_documentgrant_id_seq TO globiq_document_custodian;
+"""
+
+
+# The cluster's own administrator skips every policy. So a restricted role owns the tables and functions here, as in
+# a deployment, and the forced policies bind it too. One function stays with the administrator: the trigger that
+# keeps membership versions. The fixtures below write memberships without a proven company, and as a restricted
+# owner it refuses them. IsolationEffects runs it as the restricted owner too.
+OWNED_BY_A_RESTRICTED_ROLE = f"""
+    CREATE ROLE {SCHEMA_OWNER} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+    GRANT USAGE, CREATE ON SCHEMA public TO {SCHEMA_OWNER};
+    DO $$ DECLARE item record; BEGIN
+        FOR item IN SELECT oid::regclass AS name FROM pg_class
+                    WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' LOOP
+            EXECUTE format('ALTER TABLE %s OWNER TO {SCHEMA_OWNER}', item.name);
+        END LOOP;
+        FOR item IN SELECT p.oid::regprocedure AS name FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+                    WHERE p.pronamespace = 'public'::regnamespace AND r.rolname <> 'globiq_actor_resolver'
+                      AND p.proname <> 'keep_membership_version' LOOP
+            EXECUTE format('ALTER FUNCTION %s OWNER TO {SCHEMA_OWNER}', item.name);
+        END LOOP;
+        ALTER SEQUENCE identity_membershipversion_sequence OWNER TO {SCHEMA_OWNER};
+    END $$;
 """
 
 
@@ -243,14 +269,16 @@ def membership_suite():
     from django.db import connection, connections
     from django.test import override_settings
     import psycopg
+    import psycopg.sql
     from globiq.platform.identity import email_accounts
     import evidence_effects
+    import isolation_effects
     import membership_effects
     import trade_effects
 
-    generated = secrets.token_urlsafe(24)
+    generated, runtime_secret = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     people = ("founder-a", "founder-b", "invitee", "outsider")
-    host = settings.DATABASES["default"]
+    host = dict(settings.DATABASES["default"])
 
     def as_owner():
         return psycopg.connect(host=host["HOST"], port=host["PORT"], user=host["USER"], password=host["PASSWORD"],
@@ -258,7 +286,10 @@ def membership_suite():
 
     ids = [email_accounts.verify(email_accounts.provision(f"{name}@example.test", generated)) for name in people]
     with as_owner() as setup:
+        setup.execute(OWNED_BY_A_RESTRICTED_ROLE)
         setup.execute(RUNTIME_GRANTS)
+        setup.execute(psycopg.sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+            psycopg.sql.Identifier(RUNTIME), psycopg.sql.Literal(runtime_secret)))
         for name, user_id in zip(people, ids):
             # A cheap hash of the random synthetic password. Hundreds of sign-ins would otherwise take minutes.
             setup.execute("UPDATE auth_user SET username=%s, password=%s WHERE id=%s",
@@ -266,7 +297,7 @@ def membership_suite():
 
     class Local:
         PEOPLE, CREDENTIAL = people, generated
-        RUNTIME = RUNTIME
+        RUNTIME, SCHEMA_OWNER, PROTECTED_GRANTS = RUNTIME, SCHEMA_OWNER, PROTECTED_GRANTS
         owner = staticmethod(as_owner)
 
         def address(self, username):
@@ -287,22 +318,25 @@ def membership_suite():
 
     connections.settings["custody"] = {**host, "OPTIONS": {}}
     connection.close()
-    connection.settings_dict["OPTIONS"] = {"options": f"-c role={RUNTIME} -c statement_timeout=8000"}  # As hosted.
+    # A real login, as hosted. After a switch of roles inside the administrator's session, a way back would remain.
+    connection.settings_dict.update(USER=RUNTIME, PASSWORD=runtime_secret,
+                                    OPTIONS={"options": "-c statement_timeout=8000"})
     try:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT current_user")
-            if cursor.fetchone()[0] != RUNTIME:
+            cursor.execute("SELECT session_user, current_user")
+            if cursor.fetchone() != (RUNTIME, RUNTIME):
                 raise AssertionError("The exercises must not run as the owner of the tables")
         suite = unittest.TestSuite()
         for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers, trade_effects.TradeEffects,
-                         evidence_effects.EvidenceEffects):
+                         evidence_effects.EvidenceEffects, isolation_effects.TenantEffects,
+                         isolation_effects.IsolationEffects):
             suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
                 type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
         with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):
             yield suite
     finally:
         connection.close()
-        connection.settings_dict["OPTIONS"] = {}
+        connection.settings_dict.update(USER=host["USER"], PASSWORD=host["PASSWORD"], OPTIONS={})
 
 
 def membership_exercises():
@@ -341,9 +375,12 @@ def main():
             from django.core.management import call_command
             call_command("flush", interactive=False, verbosity=0)
             # The flush also emptied the policies that migration 0019 keeps. This reverses it and applies it again.
+            call_command("provision_tenant_isolation", close=True)
             call_command("migrate", "identity", "0018", interactive=False, verbosity=0)
             call_command("migrate", interactive=False, verbosity=0)
+            call_command("provision_tenant_isolation")
             membership_exercises()
+            call_command("provision_tenant_isolation", close=True)
             call_command("flush", interactive=False, verbosity=0)
             checks()
             connections.close_all()

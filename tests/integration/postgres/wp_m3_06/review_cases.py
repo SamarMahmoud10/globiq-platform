@@ -40,7 +40,9 @@ def snapshot(*, include_review=True):
               FieldCandidate, AuditDecisionRecord, CommittedIntent)
     if include_review:
         models += CorrectionProposal, ReviewEvent
-    return tuple(list(model.objects.order_by("pk").values()) for model in models)
+    # RUNNER sees no company outside a proven transaction, so an empty answer would prove nothing.
+    return tuple(list(model.objects.using("custody" if model in (Organization, Membership) else "default")
+                      .order_by("pk").values()) for model in models)
 
 
 def bind_people(data):

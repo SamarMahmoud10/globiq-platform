@@ -19,6 +19,7 @@ from globiq.platform.audit import evidence, refusals
 from globiq.platform.audit.evidence_models import AuthorizationEvidence, RefusalSignal
 from globiq.platform.authorization import case_authority, evidence_reader_authority as readers
 from globiq.platform.authorization.enforcement import OwnerOperation
+from globiq.platform.identity import tenancy
 
 from trade_effects import API, HIDDEN_CASE, TradeEffects, approved
 
@@ -111,7 +112,8 @@ class EvidenceEffects(TradeEffects):
         self.assertEqual(len(self.rows("authorizationevidence")), sum(expected.values()))
         example = json.loads(approved(CONTRACT + "fixtures.json"))
         found = next(value for value in self.walk(example) if "evidenceId" in value and "actor" in value)
-        with self.owner() as owner, self.appointed(uuid4()):
+        with self.owner() as owner, self.appointed(uuid4()), transaction.atomic():
+            tenancy.enter(self.org, tenancy.Basis.EVIDENCE_READER)
             for [pk] in owner.execute("SELECT id FROM identity_authorizationevidence").fetchall():
                 row = AuthorizationEvidence.objects.get(pk=pk)
                 kept = evidence.projection(row)
@@ -383,14 +385,16 @@ class EvidenceEffects(TradeEffects):
         with self.assertRaises(Exception):  # The application cannot do it.
             call_command("expire_refusal_signals", stdout=StringIO())
         self.assertEqual(len(self.rows("refusalsignal")), 2)
-        saved, connection.settings_dict["OPTIONS"] = connection.settings_dict["OPTIONS"], {}
+        saved = dict(connection.settings_dict)
         connection.close()
+        connection.settings_dict.update({name: connections["custody"].settings_dict[name]
+                                         for name in ("USER", "PASSWORD", "OPTIONS")})
         try:
             call_command("expire_refusal_signals", stdout=StringIO())
             self.assertEqual(RefusalSignal.objects.count(), 1)
         finally:
             connection.close()
-            connection.settings_dict["OPTIONS"] = saved
+            connection.settings_dict.update(saved)
 
 
 for name in [name for name in vars(TradeEffects) if name.startswith("test_")]:

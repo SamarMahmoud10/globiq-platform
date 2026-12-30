@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from comparison_cases import ComparisonCases
 from scope_review_cases import snapshot
+from sign_in_fixture import enter
 from globiq.capabilities.trade_execution.cases.services import UnresolvedIntent
 from globiq.capabilities.trade_execution.comparison.models import ComparisonRun
 from globiq.capabilities.trade_execution.documents import provenance, provenance_signal, review
@@ -87,6 +88,7 @@ class LateProvenanceCases(ComparisonCases):
     def derive(self, version, **overrides):
         refs = {"organization_id": version.organization_id, **self.refs(version), **overrides}
         with transaction.atomic():
+            enter(version.organization_id)
             return provenance_signal.derive(**refs)
 
     def unavailable(self, version, case):

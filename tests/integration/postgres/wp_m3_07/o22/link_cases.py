@@ -9,6 +9,7 @@ from uuid import uuid4
 from django.db import DatabaseError, connection, connections, transaction
 
 from scope_review_cases import ScopeReviewCases
+from sign_in_fixture import enter
 from globiq.capabilities.trade_execution.cases.services import UnresolvedIntent
 from globiq.capabilities.trade_execution.documents.scope_review_models import ScopeReviewCoverage
 from globiq.capabilities.trade_execution.links import services
@@ -327,6 +328,7 @@ class LinkCases(ScopeReviewCases):
             with ThreadPoolExecutor(max_workers=1) as pool:
                 with transaction.atomic():
                     users_locked(*actors)
+                    enter(self.scope[0])
                     locked_org(self.scope[0])
                     with connection.cursor() as cur:
                         cur.execute("SELECT pg_backend_pid()")

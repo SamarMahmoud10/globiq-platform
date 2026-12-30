@@ -33,7 +33,7 @@ def configure(migrator):
     config = importlib.import_module("globiq.config.settings")
     settings.configure(**{
         **{key: getattr(config, key) for key in vars(config) if key.isupper()},
-        "DATABASES": {"default": dict(migrator)},
+        "DATABASES": {"default": dict(migrator), "custody": dict(migrator)},
     })
     django.setup()
 
@@ -81,7 +81,7 @@ def proof(cluster):
     from django.conf import settings
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
-    from django.db import connection
+    from django.db import connection, connections
     from django.db.migrations.recorder import MigrationRecorder
 
     cluster.provision()
@@ -140,7 +140,10 @@ def proof(cluster):
         switch(runtime, RUNNER, runtime_endpoint)
         ProductCases.cluster = IsolationCases.cluster = cluster
         product_count = run_suite(ProductCases, 5)
+        # The fixture proofs below need an owner of the tables that is bound by a forced policy.
+        identity_runner.sign_in_fixture.migrator_skips_policies(False)
         fixture_count = run_suite(IsolationCases, 6)
+        identity_runner.sign_in_fixture.migrator_skips_policies(True)
 
         switch(migrator, MIGRATOR, endpoint)
         def evidence():
@@ -165,7 +168,7 @@ def proof(cluster):
                         "worker paths", "full Stage 11 suite"],
         }), flush=True)
     finally:
-        connection.close()
+        connections.close_all()
         os.environ.pop("GLOBIQ_SECRET_KEY", None)
 
 
