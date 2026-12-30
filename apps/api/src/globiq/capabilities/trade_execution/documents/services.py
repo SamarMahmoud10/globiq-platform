@@ -111,7 +111,8 @@ def initiate(request, *, case_id, key, fixture_id, family, document_id, expected
     fixture = _family_and_revision(fixture_id, family, expected)
     with transaction.atomic(durable=True):
         member, case = _context(request, case_id)
-        _qualify(request, member, case, fixture_id, commit=False)
+        with private_lookup():  # The case was found, but nothing about it is authorized yet.
+            _qualify(request, member, case, fixture_id, commit=False)
         prior = locked_create_receipt(member.user_id, key)
         if prior is None and reconcile_only:
             raise UnresolvedIntent
@@ -157,9 +158,10 @@ def commit(request, *, upload_id, key, reconcile_only=False):
         if not rights.enabled():
             raise Denied
         member = locked_member(request, (Role.CONTRIBUTOR,), "document.version.commit", LINKED_CHANGE)
-        upload = UploadIntent.objects.filter(
-            pk=upload_id, organization_id=member.organization_id, membership_id=member.pk, actor_id=member.user_id,
-        ).first()
+        with private_lookup():
+            upload = UploadIntent.objects.filter(
+                pk=upload_id, organization_id=member.organization_id, membership_id=member.pk, actor_id=member.user_id,
+            ).first()
         if upload is None:
             raise Denied
         case = _case(member, upload.case_id)
@@ -167,7 +169,8 @@ def commit(request, *, upload_id, key, reconcile_only=False):
         if (upload.digest, upload.byte_count) != (fixture.digest, fixture.byte_count):
             raise CustodyUnavailable
 
-        case_grant, decisions = _qualify(request, member, case, upload.fixture_id, commit=True)
+        with private_lookup():
+            case_grant, decisions = _qualify(request, member, case, upload.fixture_id, commit=True)
         _check_snapshot(upload, member, case, case_grant, decisions)
         version_id = upload.version_id
         number = upload.expected_version + 1

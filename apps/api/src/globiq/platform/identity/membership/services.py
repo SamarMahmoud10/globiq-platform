@@ -182,11 +182,12 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
     try:
         with transaction.atomic():
             admin_now(context, actor_id, org_id)  # Before any lock or fact of the recipient.
-            users = users_locked(actor_id, recipient_id)
-            org = locked_org(org_id)
-            issuer = admin_now(context, actor_id, org_id)
-            if not usable(users[recipient_id]):
-                raise Denied
+            with private_lookup():  # Until the recipient is accepted, an outage must look like no such person.
+                users = users_locked(actor_id, recipient_id)
+                org = locked_org(org_id)
+                issuer = admin_now(context, actor_id, org_id)
+                if not usable(users[recipient_id]):
+                    raise Denied
             if Membership.objects.filter(organization=org, user_id=recipient_id).exclude(
                 status=MembershipStatus.REMOVED,
             ).exists():
@@ -278,24 +279,23 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         raise Denied
     context = admin_command(request, name)
     admin_now(context, actor_id, org_id)  # Before any fact of the target is read.
-    with private_lookup():
+    with private_lookup():  # Until the target is accepted, an outage must look like a missing member.
         target_user = Membership.objects.filter(pk=member_id, organization_id=org_id).values_list(
             "user_id", flat=True,
         ).first()
-    if target_user is None or target_user == actor_id:
-        raise Denied
-    users = users_locked(actor_id, target_user)
-    org = locked_org(org_id)
-    with private_lookup():
+        if target_user is None or target_user == actor_id:
+            raise Denied
+        users = users_locked(actor_id, target_user)
+        org = locked_org(org_id)
         member = Membership.objects.select_for_update().filter(
             pk=member_id, organization=org, user_id=target_user,
         ).first()
-    actor = admin_now(context, actor_id, org_id)
-    if member is None or AdminGrant.objects.filter(membership=member, revoked_at__isnull=True).exists():
-        # Every active admin-holder uses a separate secure path, including the
-        # last admin. No routine operation may remove their authority.
-        raise Denied
-    another_person(actor, member)
+        actor = admin_now(context, actor_id, org_id)
+        if member is None or AdminGrant.objects.filter(membership=member, revoked_at__isnull=True).exists():
+            # Every active admin-holder uses a separate secure path, including the
+            # last admin. No routine operation may remove their authority.
+            raise Denied
+        another_person(actor, member)
     if member.revision != revision:
         raise Conflict
     before = state(member)

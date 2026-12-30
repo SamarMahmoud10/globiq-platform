@@ -5,18 +5,21 @@ The private file custody works on Linux only. Here the approved synthetic bytes 
 instead, so these cases say nothing about custody. Everything else is the product.
 """
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 import secrets
 from tempfile import TemporaryDirectory
 from unittest import mock
 from uuid import uuid4
 
-from django.db import connections, transaction
+from django.db import OperationalError, connections, transaction
 from django.test import override_settings
 from django.utils import timezone
 
-from globiq.capabilities.trade_execution.documents import staging
+from globiq.capabilities.trade_execution.cases import services as cases
+from globiq.capabilities.trade_execution.documents import services as documents, staging
 from globiq.platform.authorization import case_authority, document_authority
+from globiq.platform.identity.membership import services as membership
 
 from membership_effects import Workspace
 
@@ -57,6 +60,18 @@ class TradeEffects(Workspace):
         with self.owner() as owner:
             return {table: owner.execute(f"SELECT * FROM identity_{table} ORDER BY 1").fetchall()
                     for table in self.TABLES}
+
+    def ask(self, statement, *params):
+        with self.owner() as owner:
+            return owner.execute(statement, params or None).fetchall()
+
+    def other_case(self):
+        """A case of the other company. Its administrator got the role and the right for it."""
+        [[founder]] = self.ask("SELECT id FROM identity_membership WHERE user_id=%s", self.b)
+        self.allow_case(case_authority.CREATE, member=founder, org=self.other_org)
+        self.assertEqual(self.send(self.neighbour, "trade-cases", {"title": "Fictional Cedar Run"}).status_code, 201)
+        [[case]] = self.ask("SELECT id FROM identity_tradecase WHERE organization_id=%s", self.other_org)
+        return str(case)
 
     def custodian(self, authority, **decision):
         with transaction.atomic(using="custody"), connections["custody"].cursor() as cursor:
@@ -176,9 +191,7 @@ class TradeEffects(Workspace):
     def test_target_lookup_failure_has_the_missing_response(self):
         case, _ = self.opened()
         before = self.facts()
-        from django.db import OperationalError
-        from globiq.capabilities.trade_execution.cases.services import TradeCase
-        with mock.patch.object(TradeCase.objects, "filter", side_effect=OperationalError("private lookup")):
+        with mock.patch.object(cases.TradeCase.objects, "filter", side_effect=OperationalError("private lookup")):
             self.assertRefused(self.worker.get(f"{API}trade-cases/{case}", secure=True), HIDDEN_CASE, before)
             self.assertRefused(self.upload(case), HIDDEN_DOCUMENT, before)
 
@@ -192,3 +205,101 @@ class TradeEffects(Workspace):
             self.assertRefused(self.upload(case), OUTAGE, before, 503)
         finally:
             self.sql("ALTER TABLE hidden_grant RENAME TO identity_admingrant")
+
+    def same_answer(self, runs, status, step):
+        """The caller's own object, one of another company and one that does not exist: one status, the same bytes."""
+        replies = {}
+        for target, run in runs.items():
+            before = self.facts()
+            replies[target] = run()
+            self.assertEqual(self.facts(), before, (step, target))
+        self.assertEqual({target: reply.status_code for target, reply in replies.items()},
+                         dict.fromkeys(runs, status), step)
+        self.assertEqual(len({reply.content for reply in replies.values()}), 1, step)
+
+    def test_an_outage_after_the_lookup_never_tells_which_object_exists(self):
+        """AC-EP04-071-07. Every read between the lookup and the authorization fails in turn."""
+        case, _ = self.opened()
+        upload = self.upload(case).json()["upload_intent_id"]
+        [[neighbour_id]] = self.ask("SELECT id FROM identity_membership WHERE user_id=%s", self.b)
+        [[viewer_id]] = self.ask("SELECT id FROM identity_membership WHERE user_id=%s", self.outsider)
+        foreign_case, nobody = self.other_case(), str(uuid4())
+        outage = OperationalError("synthetic outage")
+        later = [outage] * 9  # The first call belongs to the known authority. Every later one fails.
+
+        def among(own, foreign, run):
+            return {"own": lambda: run(own), "foreign": lambda: run(foreign), "missing": lambda: run(nobody)}
+
+        def uploaded():
+            return {"own": lambda: self.commit(upload), "missing": lambda: self.commit(nobody)}
+
+        def opened(item):
+            return self.worker.get(f"{API}trade-cases/{item}", secure=True)
+
+        def role(item):
+            return self.change(self.admin, self.org, item, "role", revision=1, role="REVIEWER")
+
+        def removal(item):
+            return self.change(self.admin, self.org, item, "status", revision=1, status="REMOVED")
+
+        def invitation(item):
+            return self.post(self.admin, f"/membership/organizations/{self.org}/invitations/",
+                             {"recipient_id": item, "role": "VIEWER"})
+
+        def second(module, name):
+            """The first call answers, and the second fails: it runs after the lookup."""
+            real, calls = getattr(module, name), []
+
+            def answer(*args, **kwargs):
+                calls.append(name)
+                if len(calls) > 1:
+                    raise outage
+                return real(*args, **kwargs)
+            return mock.patch.object(module, name, answer)
+
+        def fails(module, name):
+            return mock.patch.object(module, name, side_effect=later)
+
+        # A qualified account without a membership can be invited. The neighbour's own can not.
+        people = {"own": lambda: invitation(self.b), "missing": lambda: invitation(2**31 - 1)}
+        members = among(viewer_id, neighbour_id, role), among(viewer_id, neighbour_id, removal)
+        matrix = [
+            *((among(case, foreign_case, opened), lambda m=module, n=name: fails(m, n)) for module, name in (
+                (cases, "actor_now"), (case_authority, "read_grants"))),
+            *((among(case, foreign_case, self.upload), lambda m=module, n=name: fails(m, n)) for module, name in (
+                (documents, "actor_now"), (case_authority, "read_grants"), (document_authority, "qualified"))),
+            *((uploaded(), lambda m=module, n=name: fails(m, n)) for module, name in (
+                (documents.UploadIntent.objects, "filter"), (documents, "actor_now"),
+                (case_authority, "read_grants"), (document_authority, "qualified"))),
+            *((runs, lambda n=name: fails(membership, n)) for runs in members for name in (
+                "users_locked", "locked_org", "another_person")),
+            *((runs, lambda: second(membership, "admin_now")) for runs in members),
+            *((people, lambda n=name: fails(membership, n)) for name in ("users_locked", "locked_org", "usable")),
+        ]
+        def during(broken, run):
+            with broken():  # Each target gets a fresh failure.
+                return run()
+
+        for number, (runs, broken) in enumerate(matrix):
+            self.same_answer({target: partial(during, broken, run) for target, run in runs.items()}, 404, number)
+        # A real missing table, not only a raised error: PostgreSQL has also ended the transaction.
+        self.sql("ALTER TABLE identity_casegrant RENAME TO hidden_casegrant")
+        try:
+            self.same_answer(among(case, foreign_case, opened), 404, "case grants")
+            self.same_answer(among(case, foreign_case, self.upload), 404, "case grants")
+            self.same_answer(uploaded(), 404, "case grants")
+        finally:
+            self.sql("ALTER TABLE hidden_casegrant RENAME TO identity_casegrant")
+        # Known before any lookup: the same outage for each target, and an ended session stays 401.
+        everything = (among(case, foreign_case, opened), among(case, foreign_case, self.upload),
+                      uploaded(), *(among(viewer_id, neighbour_id, run)
+                                                                 for run in (role, removal)))
+        self.sql("ALTER TABLE identity_admingrant RENAME TO hidden_grant")
+        try:
+            for runs in everything:
+                self.same_answer(runs, 503, "known outage")
+        finally:
+            self.sql("ALTER TABLE hidden_grant RENAME TO identity_admingrant")
+        self.sql("UPDATE identity_sessiongrant SET revoked_at=clock_timestamp()")
+        for runs in everything:
+            self.same_answer(runs, 401, "ended session")

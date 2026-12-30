@@ -134,14 +134,19 @@ def _check_holds(request, ordered, profile):
             raise Denied
 
 
-def _qualified(request, pair, action, *, profile=rights.S1, registered=None):
-    """`registered` is the approved action name of the owner that calls. A link read has none."""
+def _acting(request, action, profile, registered=None):
+    """Who acts, before any fact of the pair is read. An outage here says nothing about a pair."""
     # The pair profile fixes which command operations may use it at all.
     if not profile.permits(action):
         raise Denied
     actor = _session(request)
     acting = OwnerOperation(request, registered, LINKED_CHANGE if registered else ())
-    member = acting_reviewer(acting, actor.user_id)
+    return actor, acting, acting_reviewer(acting, actor.user_id)
+
+
+def _qualified(request, pair, action, *, profile=rights.S1, registered=None, begun=None):
+    """`registered` is the approved action name of the owner that calls. A link read has none."""
+    actor, acting, member = begun or _acting(request, action, profile, registered)
     scope = (member.organization_id, pair.case_id, pair.invoice_document, pair.invoice_version,
              pair.packing_document, pair.packing_version)
     endpoints = (("invoice", scope[:4]), ("packing", scope[:2] + scope[4:]))
@@ -267,8 +272,9 @@ def read(request, pair, *, mapping_ref=rights.MAPPING, pair_ref=None):
         raise Denied
     try:
         with transaction.atomic(durable=True):
-            member, coverage, _ = _qualified(request, pair, "LINK_READ", profile=profile)
+            begun = _acting(request, "LINK_READ", profile)
             with private_lookup():
+                member, coverage, _ = _qualified(request, pair, "LINK_READ", profile=profile, begun=begun)
                 link = _lookup(member, pair, coverage, profile=profile).first()
                 if link is None or not CommittedIntent.objects.filter(effect_id=link.pk,
                         audit__operation=rights.OPERATION, audit__organization_id=member.organization_id,

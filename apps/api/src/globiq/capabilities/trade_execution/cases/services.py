@@ -103,12 +103,12 @@ def create(request, key, title, *, reconcile_only=False):
 def detail(request, case_id):
     with transaction.atomic(durable=True):
         member = locked_member(request, (Role.CONTRIBUTOR, Role.REVIEWER), "case.open", READ)
-        with private_lookup():
+        with private_lookup():  # Until the case is disclosed, an outage must look like a missing case.
             case = _cases(member).filter(pk=case_id).first()
-        if case is None:
-            raise Denied
-        actor_now(request, member.user_id)
-        projection = _disclose(member, case)
+            if case is None:
+                raise Denied
+            actor_now(request, member.user_id)
+            projection = _disclose(member, case)
         if projection is None:
             raise Denied
         return projection

@@ -20,6 +20,9 @@ RESOLVER = "authorization/trusted_context.py"
 BINDING = "authorization/enforcement.py"
 EVIDENCE = "audit/evidence.py"
 TENANCY, ISOLATION = "identity/tenancy.py", "identity/migrations/0020_tenant_isolation.py"
+CASES = "../capabilities/trade_execution/cases/services.py"
+DOCUMENTS = "../capabilities/trade_execution/documents/services.py"
+OUTAGE = ["test_an_outage_after_the_lookup_never_tells_which_object_exists"]
 EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
 ADMIN = "admin_now(context, actor_id, org_id)\n"
 # The check after the effect, removed from each of the four functions.
@@ -41,13 +44,14 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         *UNCHECKED_EFFECT,
         (COMMANDS, f"{LOCK_ENROLLMENT}            check_session()\n",
          f"            check_session()\n{LOCK_ENROLLMENT}"),
-        (COMMANDS, f"            org = locked_org(org_id)\n            issuer = {ADMIN}",
-         f"            issuer = {ADMIN}            org = locked_org(org_id)\n"),
+        (COMMANDS, f"                org = locked_org(org_id)\n                issuer = {ADMIN}",
+         f"                issuer = {ADMIN}                org = locked_org(org_id)\n"),
         (COMMANDS, '            org = locked_org(candidate["organization_id"])\n',
          '            check_session()\n            org = locked_org(candidate["organization_id"])\n'),
         (COMMANDS, "now = qualified()", "now = database_now()"),
-        (COMMANDS, "    org = locked_org(org_id)\n    with private_lookup():\n        member = ", f"    {ADMIN}    org = locked_org(org_id)\n    with private_lookup():\n        member = "),
-        (COMMANDS, f"    ).first()\n    actor = {ADMIN}", "    ).first()\n    actor = context.actor\n"),
+        (COMMANDS, "\n        org = locked_org(org_id)\n        member = ",
+         f"\n        {ADMIN}        org = locked_org(org_id)\n        member = "),
+        (COMMANDS, f"        ).first()\n        actor = {ADMIN}", "        ).first()\n        actor = context.actor\n"),
     ], [EXPIRY]),
     "transaction clock for sessions": ([(CLOCK, 'template = "clock_timestamp()"', 'template = "CURRENT_TIMESTAMP"')],
                                        [EXPIRY]),
@@ -104,6 +108,23 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         (ISOLATION, 'migrations.RunSQL(ISSUER, "ALTER TABLE identity_invitation DROP CONSTRAINT invitation_issuer_scope;")',
          "migrations.RunSQL('SELECT 1', '')")],
         ["test_an_issuer_of_another_company_is_refused_for_everyone"]),
+    # One defect for each place where a known object could answer an outage and a missing one a 404.
+    "outage of an existing case reported": ([
+        (CASES, "        with private_lookup():  # Until the case is disclosed,", "        if True:  #")], OUTAGE),
+    "outage of an upload's case reported": ([
+        (DOCUMENTS, "        with private_lookup():  # The case was found,", "        if True:  #")], OUTAGE),
+    "outage of an upload lookup reported": ([
+        (DOCUMENTS, "        with private_lookup():\n            upload = UploadIntent.objects.filter(\n"
+                    "                pk=upload_id, organization_id=member",
+         "        if True:\n            upload = UploadIntent.objects.filter(\n"
+         "                pk=upload_id, organization_id=member")], OUTAGE),
+    "outage of an existing upload reported": ([
+        (DOCUMENTS, "        with private_lookup():\n            case_grant, decisions", "        if True:\n            case_grant, decisions")],
+        OUTAGE),
+    "outage of an existing member reported": ([
+        (COMMANDS, "    with private_lookup():  # Until the target is accepted,", "    if True:  #")], OUTAGE),
+    "outage of an existing recipient reported": ([
+        (COMMANDS, "            with private_lookup():  # Until the recipient is accepted,", "            if True:  #")], OUTAGE),
 }
 
 

@@ -25,7 +25,12 @@ class AuthorityUnavailable(DatabaseError):
 
 @contextmanager
 def private_lookup():
-    """Only around selector-dependent reads, never the effect, receipt, audit or commit."""
+    """An outage in here answers like a missing object (BR-EP04-US071-03).
+
+    From the first read that depends on the caller's selector until the owner authorized that object.
+    Never before it, where an outage is known for every selector, and never the effect, receipt, audit
+    or commit. A refusal passes through unchanged, so an ended session stays an ended session.
+    """
     try:
         yield
     except DatabaseError:

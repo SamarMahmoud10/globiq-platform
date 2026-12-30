@@ -179,7 +179,8 @@ def _qualify_observation(request, member, version):
 def metadata(request, *, case_id, document_id, version_id):
     """Return a current, rights-filtered observation without handing off source bytes."""
     with _scope(request, case_id, document_id, version_id) as (member, version):
-        decisions = _qualify_observation(request, member, version)
+        with private_lookup():
+            decisions = _qualify_observation(request, member, version)
         # This read owns the same user/org lock boundary as M3-03. Reuse its
         # byte verifier, keeping bytes inside custody and avoiding a nested UoW.
         try:
@@ -232,8 +233,10 @@ def submit(request, *, case_id, document_id, version_id, preparer_membership_id,
         raise Denied
     with _scope(request, case_id, document_id, version_id,
                 "provenance.amendment.submit", LINKED_CHANGE) as (member, version):
-        grant = _qualify(request, member, version, rights.SUBMIT, timezone.now())
-        preparer = Membership.objects.filter(pk=preparer_membership_id, organization_id=member.organization_id).first()
+        with private_lookup():
+            grant = _qualify(request, member, version, rights.SUBMIT, timezone.now())
+            preparer = Membership.objects.filter(
+                pk=preparer_membership_id, organization_id=member.organization_id).first()
         if preparer is None:
             raise Denied
 
