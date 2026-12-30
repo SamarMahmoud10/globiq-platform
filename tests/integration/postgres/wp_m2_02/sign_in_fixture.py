@@ -143,6 +143,30 @@ def evidence_count(organization_id, action):
 
 
 @contextmanager
+def rejected_insert(table, constraint=None):
+    """Require the intended PostgreSQL error even if the owner translates all outages alike."""
+    from django.db import DatabaseError, connection
+
+    observed = []
+
+    def watch(execute, sql, params, many, context):
+        try:
+            return execute(sql, params, many, context)
+        except DatabaseError as error:
+            cause = error.__cause__
+            # PostgreSQL need not supply diag.table_name for an insufficient privilege.
+            if sql.split()[:3] == ["INSERT", "INTO", f'"{table}"']:
+                observed.append((getattr(cause, "sqlstate", None),
+                                 getattr(getattr(cause, "diag", None), "constraint_name", None)))
+            raise
+
+    with connection.execute_wrapper(watch):
+        yield
+    if observed != [("23514" if constraint else "42501", constraint)]:
+        raise AssertionError(f"Expected one rejected INSERT into {table}, got {observed}")
+
+
+@contextmanager
 def answer_lost(services):
     """PostgreSQL commits the next effect of this owner, and the application does not learn it."""
     from django.db import OperationalError, connection

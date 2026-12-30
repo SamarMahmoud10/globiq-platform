@@ -53,7 +53,7 @@ from globiq.platform.identity.membership.services import Denied, users_locked
 from globiq.platform.identity.models import AccountSecurity, Person
 from globiq.platform.identity.services import resolve, revoke_all, session_digest
 from scope_review_cases import snapshot
-from sign_in_fixture import answer_lost, enter, evidence_count
+from sign_in_fixture import answer_lost, rejected_insert, enter, evidence_count
 from wp_m2_01 import RUNNER
 
 # Artifact identity reference -> disposable actor label. Each label is a
@@ -914,9 +914,15 @@ class RecheckCases(unittest.TestCase):
         key, runs = str(uuid4()), self.runs()
         with answer_lost(recheck), self.assertRaises(Unavailable):
             self.recheck(link, prior, key=key)
-        for options in ({"reconcile_only": True}, {}):
-            self.assertEqual(self.recheck(link, prior, key=key, **options), recheck_authority.ACKNOWLEDGEMENT)
+        from sign_in_fixture import assert_trade_evidence
+        run = ComparisonRun.objects.get(link_id=link.pk)
+        committed = self.history()
+        for options in (None, {"reconcile_only": True}, {}):
+            if options is not None:
+                self.assertEqual(self.recheck(link, prior, key=key, **options), recheck_authority.ACKNOWLEDGEMENT)
             self.assertEqual((self.runs(), evidence_count(self.org, "comparison.recheck")), (runs + 1, 1))
+            assert_trade_evidence(self, run.pk, "comparison.recheck", "O24", recheck.OPERATION)
+            self.assert_preserved(committed, self.history())
 
     def test_reconcile_only_raises_unresolved_without_any_effect(self):
         _, prior, link = self.staged()
@@ -1206,7 +1212,7 @@ class RecheckCases(unittest.TestCase):
             with self.subTest(table=table):
                 self.audit_insert("REVOKE", table)
                 try:
-                    with self.assertRaises(Unavailable):
+                    with rejected_insert(table), self.assertRaises(Unavailable):
                         self.recheck(link, prior)
                 finally:
                     self.audit_insert("GRANT", table)

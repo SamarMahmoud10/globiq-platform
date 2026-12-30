@@ -17,7 +17,7 @@ from django.db import DatabaseError, connection, connections, transaction
 from django.utils import timezone
 
 from extraction_cases import ExtractionCases
-from sign_in_fixture import answer_lost, evidence_count, twice_at_once
+from sign_in_fixture import answer_lost, rejected_insert, evidence_count, twice_at_once
 from globiq.capabilities.trade_execution.cases.models import TradeCase
 from globiq.capabilities.trade_execution.cases.services import UnresolvedIntent
 from globiq.capabilities.trade_execution.documents import review
@@ -312,7 +312,7 @@ class ReviewCases(unittest.TestCase):
                     cursor.execute(f"ALTER TABLE {table} ADD CONSTRAINT review_test_failure "
                                    f"CHECK ({person} <> {int(self.member.user_id)}) NOT VALID")
                 try:
-                    with self.assertRaises(Unavailable):
+                    with rejected_insert(table, "review_test_failure"), self.assertRaises(Unavailable):
                         command()
                     self.assertEqual((snapshot(), self.review_evidence()), (before, kept))
                 finally:

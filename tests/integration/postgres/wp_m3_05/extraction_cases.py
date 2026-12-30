@@ -30,7 +30,7 @@ from globiq.platform.authorization import case_authority, extraction_authority a
 from globiq.platform.identity.membership.models import Membership
 from globiq.platform.identity.membership.services import Denied, locked_org
 from globiq.platform.identity.services import revoke_all
-from sign_in_fixture import answer_lost, evidence_count, twice_at_once
+from sign_in_fixture import answer_lost, rejected_insert, evidence_count, twice_at_once
 from source_cases import SourceCases
 
 
@@ -502,7 +502,7 @@ class ExtractionCases(unittest.TestCase):
         for table in ("identity_extractionattempt", "identity_auditdecisionrecord", "identity_committedintent",
                       "identity_authorizationevidence"):
             with self.subTest(operation="O16", table=table):
-                with self.block_write(table), self.assertRaises(Unavailable):
+                with self.block_write(table), rejected_insert(table, "extraction_test_failure"), self.assertRaises(Unavailable):
                     self.start(request, version, key=start_key)
                 self.assertEqual(self.requested(version), (0, 0, 0, 0))
         attempt = UUID(self.start(request, version, key=start_key)["attempt_id"])

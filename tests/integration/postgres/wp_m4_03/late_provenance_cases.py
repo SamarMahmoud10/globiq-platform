@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from comparison_cases import ComparisonCases
 from scope_review_cases import snapshot
-from sign_in_fixture import answer_lost, enter, evidence_count
+from sign_in_fixture import answer_lost, rejected_insert, enter, evidence_count
 from globiq.capabilities.trade_execution.cases.services import UnresolvedIntent
 from globiq.capabilities.trade_execution.comparison.models import ComparisonRun
 from globiq.capabilities.trade_execution.documents import provenance, provenance_signal, review
@@ -347,7 +347,7 @@ class LateProvenanceCases(ComparisonCases):
         for table in ("identity_provenanceclaim", "identity_auditdecisionrecord", "identity_committedintent",
                       "identity_authorizationevidence"):
             with self.subTest(table=table), self.reject_insert(table):
-                with self.assertRaises(Unavailable):
+                with rejected_insert(table, "late_provenance_failure"), self.assertRaises(Unavailable):
                     self.claim(invoice, owner, key=key)
                 self.assertEqual(self.claim_evidence(invoice), before)
                 self.assertEqual(evidence_count(invoice.organization_id, "provenance.amendment.submit"), 0)
@@ -387,10 +387,13 @@ class LateProvenanceCases(ComparisonCases):
         report("uncommitted_claim", writer=writer[0], waiting_reader=reader, signal=None)
         with answer_lost(provenance), self.assertRaises(Unavailable):
             self.claim(invoice, owner, key=key)  # PostgreSQL has committed.
+        committed = self.claim_evidence(invoice)
+        self.assertEqual([len(rows) for rows in committed], [1, 1, 1])
+        self.assertEqual(evidence_count(invoice.organization_id, "provenance.amendment.submit"), 1)
         for options in ({"reconcile_only": True}, {}):
             self.claim(invoice, owner, key=key, **options)
             self.assertEqual(self.derive(invoice).provenance_revision, 2)
-            self.assertEqual([len(rows) for rows in self.claim_evidence(invoice)], [1, 1, 1])
+            self.assertEqual(self.claim_evidence(invoice), committed)
             self.assertEqual(evidence_count(invoice.organization_id, "provenance.amendment.submit"), 1)
 
     # Receipt, audit, revision and grant history qualification.
