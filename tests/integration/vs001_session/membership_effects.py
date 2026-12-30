@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from threading import Event
 from time import monotonic, sleep
 from unittest import mock
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.db import OperationalError, connection, connections, transaction
@@ -51,6 +52,13 @@ class Workspace:
     def sql(self, statement, *params):
         with self.owner() as owner:
             owner.execute(statement, params or None)
+
+    def persons(self, count):
+        """Synthetic people, written by the owner: the application has no right to create one."""
+        found = [str(uuid4()) for _ in range(count)]
+        for person in found:
+            self.sql("INSERT INTO identity_person (id) VALUES (%s)", person)
+        return found
 
     def client(self, user_id):
         client = Client(enforce_csrf_checks=True)
@@ -138,6 +146,11 @@ class Workspace:
                 transaction.set_rollback(abandon)
             return [future.result(timeout=20) for future in waiting]
 
+    @staticmethod
+    def org_lock(org):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"globiq.membership:{org}"])
+
 
 class EffectTime(Workspace):
     """ET-01 to ET-06 for each membership command. These commands have an effect and an audit event, and no receipt."""
@@ -177,11 +190,6 @@ class EffectTime(Workspace):
         return self.a, admin, lambda: self.change(
             admin, org, target, kind, revision=1, **change,
         ), lambda: Membership.objects.select_for_update().get(pk=target)
-
-    @staticmethod
-    def org_lock(org):
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"globiq.membership:{org}"])
 
     def expire(self, user_id):
         # The commands began before this moment, so CURRENT_TIMESTAMP would still call the session valid.
@@ -329,6 +337,28 @@ class EffectTime(Workspace):
             before[3] = self.facts()[3]  # The revocation itself.
             self.assertNothing(reply, before, 404)
 
+    def test_a_command_acts_on_another_active_person_only(self):
+        """QA-EP04-063-16: also when a second account belongs to the person who administers."""
+        admin, client = self.client(self.a), self.client(self.member)
+        org = self.company(admin)
+        target = self.join(admin, org, client, self.member)
+        same, another = self.persons(2)
+        prove = "UPDATE identity_accountsecurity SET evidence='QUALIFIED', person_id=%s WHERE user_id=%s"
+        self.sql(prove, same, self.a)
+        self.sql(prove, same, self.member)
+        before = self.facts()
+        for kind, change in (("role", {"role": "REVIEWER"}), ("status", {"status": "SUSPENDED"}),
+                             ("status", {"status": "REMOVED"})):
+            self.assertNothing(self.change(admin, org, target, kind, revision=1, **change), before, 404)
+        self.sql(prove, another, self.member)
+        self.assertEqual(self.change(admin, org, target, "role", revision=1, role="REVIEWER").status_code, 200)
+        self.sql("UPDATE identity_accountsecurity SET evidence='UNKNOWN', person_id=NULL")
+        # Suspension and removal need an ACTIVE target. No command removes a suspended member.
+        self.assertEqual(self.change(admin, org, target, "status", revision=2, status="SUSPENDED").status_code, 200)
+        before = self.facts()
+        for kind, change in (("role", {"role": "VIEWER"}), ("status", {"status": "REMOVED"})):
+            self.assertNothing(self.change(admin, org, target, kind, revision=3, **change), before, 404)
+
     def test_an_invitation_that_expires_during_the_wait_is_not_accepted(self):
         for _, _, _, run, _, before in self.each(["accept"]):
             org = Organization.objects.get().pk
@@ -401,10 +431,12 @@ class ContextAnswers(Workspace):
         missing = self.assertContext(client, 200, NOBODY).content
         org = self.company(admin)
         member = self.join(admin, org, client, self.member)
-        for revision, status in enumerate(("SUSPENDED", "REMOVED"), 1):
-            self.assertEqual(self.change(admin, org, member, "status", revision=revision, status=status).status_code, 200)
-            self.assertEqual(self.assertContext(client, 200, NOBODY).content, missing)
-            self.assertEqual(client.get("/auth/session/", secure=True).status_code, 200)
+        other = self.client(self.outsider)
+        removed = self.join(admin, org, other, self.outsider)
+        for tab, target, status in ((client, member, "SUSPENDED"), (other, removed, "REMOVED")):
+            self.assertEqual(self.change(admin, org, target, "status", revision=1, status=status).status_code, 200)
+            self.assertEqual(self.assertContext(tab, 200, NOBODY).content, missing)
+            self.assertEqual(tab.get("/auth/session/", secure=True).status_code, 200)
 
     def test_hints_of_the_client_select_nothing(self):
         first, second = self.client(self.a), self.client(self.b)

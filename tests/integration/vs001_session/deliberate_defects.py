@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PLATFORM = "apps/api/src/globiq/platform"
 COMMANDS, CLOCK = "identity/membership/services.py", "identity/clock.py"
 RESOLVER = "authorization/trusted_context.py"
+BINDING = "authorization/enforcement.py"
 EXPIRY = "test_et01_expiry_during_the_last_lock_wait"
 ADMIN = "admin_now(context, actor_id, org_id)\n"
 # The check after the effect, removed from each of the four functions.
@@ -43,14 +44,14 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
          '            check_session()\n            org = locked_org(candidate["organization_id"])\n'),
         (COMMANDS, "now = qualified()", "now = database_now()"),
         (COMMANDS, "    org = locked_org(org_id)\n    member = ", f"    {ADMIN}    org = locked_org(org_id)\n    member = "),
-        (COMMANDS, f"    ).first()\n    {ADMIN}", "    ).first()\n"),
+        (COMMANDS, f"    ).first()\n    actor = {ADMIN}", "    ).first()\n    actor = context.actor\n"),
     ], [EXPIRY]),
     "transaction clock for sessions": ([(CLOCK, 'template = "clock_timestamp()"', 'template = "CURRENT_TIMESTAMP"')],
                                        [EXPIRY]),
     "transaction clock for audit times": ([(CLOCK, "SELECT clock_timestamp()", "SELECT CURRENT_TIMESTAMP")],
                                           ["test_audit_time_is_the_database_clock_after_the_wait"]),
     "404 for an ended session": ([(COMMANDS, "            raise SessionEnded\n        if", "            raise Denied\n        if"),
-                                  (COMMANDS, "        raise SessionEnded\n    actor", "        raise Denied\n    actor")],
+                                  (BINDING, "            raise SessionEnded\n", "            raise Denied\n")],
                                  [EXPIRY]),
     "another membership accepted": ([(RESOLVER, "if self._origin is not None and self._origin != origin:", "if False:")],
                                     ["test_under_lock_keeps_the_original_actor"]),
@@ -60,6 +61,8 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
     "revoked grant counted": ([(RESOLVER, ", member__admingrant__revoked_at__isnull=True", "")],
                               ["test_roles_and_admin_grants_are_separate_and_current",
                                "test_an_admin_grant_revoked_during_the_wait_denies_the_command"]),
+    "second account of the administrator accepted": ([(COMMANDS, "is None or eligibility.same_person(", "is None or False and eligibility.same_person(")],
+                                                     ["test_a_command_acts_on_another_active_person_only"]),
     "first of two memberships chosen": ([(RESOLVER, "if len(rows) > 1:", "if False:")],
                                         ["test_two_active_memberships_are_inconsistent_and_none_is_chosen"]),
 }

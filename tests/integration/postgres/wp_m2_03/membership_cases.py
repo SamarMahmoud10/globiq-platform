@@ -265,7 +265,7 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(other.get("/auth/session/", secure=True, HTTP_X_ROLE="Reviewer").json(),
                          {"userId": self.member})
 
-    def test_suspend_then_remove_requires_a_new_membership_for_reentry(self):
+    def test_a_suspended_member_stays_and_a_removed_one_needs_a_new_membership(self):
         admin, client = self.login(self.a), self.login(self.member)
         org = self.org(admin)
         old = self.enroll(admin, org, client, self.member)
@@ -274,9 +274,13 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(self.invite(client, org, self.outsider).status_code, 404)
         self.assertEqual(self.update(admin, org, old, "role", revision=2, role="REVIEWER").status_code, 404)
         self.assertEqual(self.invite(admin, org, self.member).status_code, 409)
-        self.assertEqual(self.update(admin, org, old, "status", revision=2, status="REMOVED").status_code, 200)
-        self.assertEqual(self.update(admin, org, old, "status", revision=3, status="ACTIVE").status_code, 400)
-        fresh = self.enroll(admin, org, client, self.member)
+        # US-063 rule 12: a removal needs another ACTIVE member.
+        self.assertEqual(self.update(admin, org, old, "status", revision=2, status="REMOVED").status_code, 404)
+        self.assertEqual(self.update(admin, org, old, "status", revision=2, status="ACTIVE").status_code, 400)
+        client = self.login(self.outsider)
+        old = self.enroll(admin, org, client, self.outsider)
+        self.assertEqual(self.update(admin, org, old, "status", revision=1, status="REMOVED").status_code, 200)
+        fresh = self.enroll(admin, org, client, self.outsider)
         self.assertNotEqual(old, fresh)
         self.assertEqual(Membership.objects.get(pk=old).status, "REMOVED")
         self.assertEqual(Membership.objects.get(pk=fresh).status, "ACTIVE")

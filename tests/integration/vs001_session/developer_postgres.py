@@ -198,7 +198,7 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 22
+EXERCISES = 28
 RUNTIME = "globiq_local_runtime"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
 RUNTIME_GRANTS = f"""
@@ -216,6 +216,17 @@ RUNTIME_GRANTS = f"""
     GRANT UPDATE (closed_at) ON identity_invitation TO {RUNTIME};
     GRANT USAGE ON identity_securityevent_id_seq, identity_signinfailure_id_seq, identity_membershipevent_id_seq
         TO {RUNTIME};
+    GRANT SELECT ON identity_casegrant, identity_documentgrant TO {RUNTIME};
+    GRANT SELECT, INSERT ON identity_tradecase, identity_document, identity_documentversion, identity_uploadintent,
+        identity_committedintent, identity_auditdecisionrecord TO {RUNTIME};
+    CREATE ROLE globiq_case_custodian;
+    CREATE ROLE globiq_document_custodian;
+    GRANT SELECT ON identity_organization, identity_membership, identity_tradecase
+        TO globiq_case_custodian, globiq_document_custodian;
+    GRANT SELECT, INSERT ON identity_casegrant TO globiq_case_custodian;
+    GRANT SELECT, INSERT ON identity_documentgrant TO globiq_document_custodian;
+    GRANT USAGE ON identity_casegrant_id_seq TO globiq_case_custodian;
+    GRANT USAGE ON identity_documentgrant_id_seq TO globiq_document_custodian;
 """
 
 
@@ -226,11 +237,12 @@ def membership_suite():
 
     from django.conf import settings
     from django.contrib.auth.hashers import PBKDF2PasswordHasher
-    from django.db import connection
+    from django.db import connection, connections
     from django.test import override_settings
     import psycopg
     from globiq.platform.identity import email_accounts
     import membership_effects
+    import trade_effects
 
     generated = secrets.token_urlsafe(24)
     people = ("founder-a", "founder-b", "invitee", "outsider")
@@ -261,13 +273,14 @@ def membership_suite():
                 admin.execute("""
                     TRUNCATE identity_membershipevent, identity_admingrant, identity_invitation,
                         identity_founderbootstrap, identity_membership, identity_organization,
-                        identity_sessiongrant, identity_securityevent CASCADE;
+                        identity_sessiongrant, identity_securityevent, identity_auditdecisionrecord CASCADE;
                     UPDATE auth_user SET is_active=true;
                     UPDATE identity_accountsecurity SET locked=false;
                 """)
                 for user_id in ids[:2]:
                     admin.execute("INSERT INTO identity_founderbootstrap(user_id) VALUES (%s)", [user_id])
 
+    connections.settings["custody"] = {**host, "OPTIONS": {}}
     connection.close()
     connection.settings_dict["OPTIONS"] = {"options": f"-c role={RUNTIME} -c statement_timeout=8000"}  # As hosted.
     try:
@@ -276,7 +289,7 @@ def membership_suite():
             if cursor.fetchone()[0] != RUNTIME:
                 raise AssertionError("The exercises must not run as the owner of the tables")
         suite = unittest.TestSuite()
-        for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers):
+        for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers, trade_effects.TradeEffects):
             suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
                 type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
         with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):

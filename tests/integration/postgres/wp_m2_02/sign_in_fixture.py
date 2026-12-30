@@ -33,6 +33,8 @@ def enrolled(username):
         if username not in _state["enrolled"]:
             names = _admin(f"""
                 GRANT SELECT ON identity_emailcredential TO {RUNNER};
+                -- Every protected operation reads its whole trusted context in one statement.
+                GRANT SELECT ON identity_admingrant TO {RUNNER};
                 GRANT SELECT, INSERT ON identity_signinfailure TO {RUNNER};
                 GRANT USAGE ON identity_signinfailure_id_seq TO {RUNNER};
                 INSERT INTO identity_emailcredential(user_id, email_key, state, created_at, verified_at)

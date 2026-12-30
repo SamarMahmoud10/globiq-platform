@@ -93,7 +93,7 @@ def proof(cluster):
         suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
                                    for case in (MembershipCases, EffectTimeCases, ContextCases))
         outcome = unittest.TextTestRunner(verbosity=2).run(suite)
-        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 31,
+        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 32,
              "A required membership test failed, skipped or did not run")
         print(json.dumps({
             "wp": "WP-M2-03", "evidence_class": "EXECUTED_PRODUCT", "passed": outcome.testsRun,
