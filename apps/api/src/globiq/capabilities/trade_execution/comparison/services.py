@@ -883,17 +883,19 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
     # can never run a comparison through this command.
     if profile is None or not profile.permits(authority.EXECUTE):
         raise Denied
-    candidate_link = VersionScopeLink.objects.filter(
-        pk=link_id, organization_id=OwnerOperation(request, ACTION, LINKED_CHANGE).qualify().organization_id,
-    ).first()
-    if candidate_link is None:
-        raise Denied
-    pair = link_services.Pair(
-        candidate_link.case_id, candidate_link.invoice_document_id, candidate_link.invoice_version_id,
-        candidate_link.packing_document_id, candidate_link.packing_version_id,
-    )
     try:
         with transaction.atomic(durable=True):
+            # Resolving the actor uses a transaction-local proof. Keep that read inside
+            # O23 so the first COMMIT is the command outcome, including during recovery.
+            candidate_link = VersionScopeLink.objects.filter(
+                pk=link_id, organization_id=OwnerOperation(request, ACTION, LINKED_CHANGE).qualify().organization_id,
+            ).first()
+            if candidate_link is None:
+                raise Denied
+            pair = link_services.Pair(
+                candidate_link.case_id, candidate_link.invoice_document_id, candidate_link.invoice_version_id,
+                candidate_link.packing_document_id, candidate_link.packing_version_id,
+            )
             member, coverage, grant, link, rights = _qualified_context(
                 request, pair, link_id, expected_link_revision, profile, ACTION,
             )
