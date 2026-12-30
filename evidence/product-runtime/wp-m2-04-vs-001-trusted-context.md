@@ -4,6 +4,8 @@
 
 Contract: IC-EP04-061 v1.0.0. Code: `apps/api/src/globiq/platform/authorization/trusted_context.py`.
 
+*Later work:* GO 2 is in the [authorization record](wp-m2-04-vs-001-authorization.md). Since then the resolver reads the membership through a narrow database function, still in one statement.
+
 ## How it works
 
 * It takes a phase and whether the operation needs a qualified person, and nothing else. It has no route.

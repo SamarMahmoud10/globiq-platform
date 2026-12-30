@@ -1,4 +1,4 @@
-# Session and context API for the web app (VS-001, increments 1 and 3)
+# Session and context API for the web app (VS-001)
 
 How to call the five `/auth/` routes and how to run them on your machine. The contract is [`packages/contracts/vs-001`](../../packages/contracts/vs-001/README.md) (IC-EP01-SESSION v3.1.0 and IC-EP03-CONTEXT v1.1.0). If this page and the contract differ, the contract wins.
 
@@ -118,13 +118,14 @@ server: {
 
 `changeOrigin: false` keeps the `Host` of the page, which the CSRF check compares with `Origin`. The proxy must replace forwarded headers from the client using its own socket. Only trusted peers may report HTTPS. Combined protocol values are discarded. Keep the upstream private. Local loopback trust assumes a single-user development machine. This proxy configuration was exercised with Vite 5.4.21 over loopback TLS and Django WSGI. The actual frontend and browser remain untested.
 
-Run `python tests/integration/vs001_session/developer_postgres.py` in the existing API environment for a fresh temporary PostgreSQL 17 cluster, HTTP smoke, membership races, context answers and separate account and migration checks. It takes about three minutes. It deletes only its temporary data. No hosted runner is invoked.
+Run `python tests/integration/vs001_session/developer_postgres.py` in the existing API environment for a fresh temporary PostgreSQL 17 cluster, HTTP smoke, membership races, context answers and separate account and migration checks. It takes a few minutes. It deletes only its temporary data. No hosted runner is invoked.
 
 ## Deployment settings
 
 | Variable | Meaning |
 | --- | --- |
 | `GLOBIQ_TRUSTED_PROXIES` | Comma-separated networks of our own proxies. Empty by default. Only these may report a client address or HTTPS. Without it, everyone behind one proxy shares one source limit. |
+| `GLOBIQ_TENANT_PROOF_KEY` | Random secret of at least 32 bytes that signs the company of each transaction. Without it, or before `python manage.py provision_tenant_isolation` ran as a database administrator with the same key, sign-in works but every context and private read answers 503. See the [tenant isolation record](../../evidence/product-runtime/wp-m2-06-vs-001-tenant-isolation.md#preparing-a-database). |
 
 Rotating `GLOBIQ_SECRET_KEY` ends every session and restarts the attempt counters.
 
