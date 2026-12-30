@@ -196,7 +196,11 @@ class ReaderApiCases(ProjectionCases):
                 self.assertEqual(read(label).status_code, 200)
                 with patch.object(projection_queries, "locked_member", side_effect=OperationalError()):
                     outage = read(label)
-                self.assertEqual(outage.status_code, 503)
+                self.assertEqual(
+                    (outage.status_code, outage.content),
+                    (503, b'{"error":{"code":"AUTHORIZATION_UNAVAILABLE","message":"Service unavailable."}}'),
+                )
+                self.assertIn("no-store", outage["Cache-Control"])
                 commit = connection.commit
                 built = getattr(projection_queries.recipient_dtos, dto)
                 lost = []
@@ -212,7 +216,11 @@ class ReaderApiCases(ProjectionCases):
                     response = read(label)
                 projected.assert_called_once()
                 self.assertEqual(lost, [True])
-                self.assertEqual((response.status_code, response.content), (503, outage.content))
+                # Authorization succeeded. The transaction failure uses the reviewer owner's response.
+                self.assertEqual(
+                    (response.status_code, response.content),
+                    (503, b'{"detail":"Review information temporarily unavailable."}'),
+                )
                 self.assertIn("no-store", response["Cache-Control"])
 
     # ----- non-GET: one oracle per authentication class, every method on an independent request ------------------------
