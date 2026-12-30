@@ -408,9 +408,12 @@ class LateProvenanceCases(ComparisonCases):
 
     def test_revision_gap_is_unavailable(self):
         invoice, _, (first, second), _ = self.committed(2)
-        receipt = CommittedIntent.objects.get(effect_id=first.pk)
-        with self.removed(receipt, receipt.audit, first):
-            self.unavailable(invoice, "revision_gap")
+        # Leave the protected audit, evidence and receipts intact. The revision
+        # check must reject the gap before consulting the now-mismatched receipt.
+        self.assertEqual(second.revision, first.revision + 1)
+        with self.altered(ProvenanceClaim, second.pk, revision=second.revision + 1):
+            with self.assertRaisesRegex(Unavailable, "^Provenance revision history is incomplete$"):
+                self.derive(invoice)
         self.assertEqual(self.derive(invoice).provenance_revision, second.revision)
 
     def test_duplicated_malformed_and_inconsistent_receipts_and_audits_deny(self):
