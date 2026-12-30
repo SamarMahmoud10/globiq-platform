@@ -113,6 +113,9 @@ export function createSessionController({
     }
   }
 
+  // What is on the screen may be refused by now, or belong to another sign-in.
+  const clearShown = () => publish('checking', { signOut: snapshot.signOut, ended: snapshot.ended })
+
   // session -> context -> session. Returns { session, workspace }, or null when
   // a hard event made the chain obsolete.
   async function resolve(stale) {
@@ -130,11 +133,18 @@ export function createSessionController({
       const last = await api.readSession()
       if (stale()) return null
       if (last.kind !== 'signed-in') return { session: last }
-      if (context.kind === 'unauthenticated') return { session: last, workspace: { state: 'unavailable' } }
+      if (context.kind === 'unauthenticated') {
+        // The session still stands, so one fresh chain reads the context again.
+        clearShown()
+        if (attempt === 0) continue
+        return { session: last, workspace: { state: 'unavailable' } }
+      }
 
       if (first.binding === context.binding && context.binding === last.binding && first.userId === last.userId) {
         return { session: last, workspace: context.workspace }
       }
+
+      clearShown()
     }
 
     return { session: { kind: 'unavailable' } }

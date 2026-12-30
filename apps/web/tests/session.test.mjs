@@ -422,6 +422,45 @@ test('a 401 of the context read signs out only when the session read agrees', as
   assert.deepEqual([one.state().status, one.state().ended], ['signed-out', 'session-ended'])
 })
 
+test('a 401 of the context read clears the screen, then one fresh read brings the workspace back', async () => {
+  const { tab, api, server, count } = world()
+  const one = tab()
+  await one.controller.signIn(credentials)
+  await one.controller.check()
+
+  const read = api.readContext
+  let refused = false
+  let shownAtSecondRead = null
+  api.readContext = async () => {
+    if (!refused) { refused = true; server.log.push('context'); return { kind: 'unauthenticated' } }
+    shownAtSecondRead = one.state().workspace ?? 'nothing'
+    return read()
+  }
+  server.log.length = 0
+
+  await one.controller.check()
+  assert.equal(shownAtSecondRead, 'nothing')
+  assert.equal(count('context'), 2)
+  assert.deepEqual(one.state().workspace, READY)
+})
+
+test('answers that disagree remove a shown workspace before the retry', async () => {
+  const { tab, api } = world()
+  const one = tab()
+  await one.controller.signIn(credentials)
+  await one.controller.check()
+
+  const seen = []
+  api.readContext = async () => {
+    seen.push(one.state().workspace ?? 'nothing')
+    return { kind: 'resolved', binding: B, workspace: { ...READY } }
+  }
+
+  await one.controller.check()
+  assert.equal(seen[1], 'nothing')
+  assert.equal(one.state().workspace, undefined)
+})
+
 test('no workspace, refused and unavailable keep the person signed in, and replace what was shown', async () => {
   const { tab, api, server } = world()
   const one = tab()
