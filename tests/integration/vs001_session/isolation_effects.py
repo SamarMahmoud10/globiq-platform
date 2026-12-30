@@ -2,8 +2,8 @@
 
 Not a runner. developer_postgres.py hosts these classes: a developer check of one machine, not product evidence.
 There the application's connection is a real login without any attribute, and a restricted role owns the tables.
-wp_m2_03 hosts TenantEffects and PooledEffects in hosted CI. IsolationEffects needs an administrator's connection and the trade
-exercises, so it runs with developer_postgres.py only.
+In hosted CI wp_m2_03 hosts TenantEffects and PooledEffects, and wp_m3_02/shared_run.py hosts IsolationEffects without
+the exercises of LOCAL_ONLY, which run with developer_postgres.py only.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -721,13 +721,26 @@ class PooledEffects(TwoCompanies):
 class IsolationEffects(Looks, TradeEffects):
     """What needs a case, the worker, or an administrator. Inherits the companies of the trade exercises, not their tests."""
 
+    # These need a superuser's connection, new login roles, temporary objects or the server log. No hosted role of the
+    # product suites has them, and none gets a stronger right for a test.
+    LOCAL_ONLY = ("test_preparing_the_isolation_never_writes_the_key_to_the_server_log",
+                  "test_temporary_objects_of_the_application_open_nothing",
+                  "test_a_restricted_owner_keeps_versions_of_the_proven_company_only",
+                  "test_worker_custodian_can_lock_only_the_proven_company",
+                  "test_the_worker_keeps_its_guards_and_sees_its_own_company_only")
+
+    def administer(self, statement):
+        """As the administrator of the cluster, who is the owner here. A hosted suite has another one."""
+        self.sql(statement)
+
     def test_an_isolation_that_is_not_prepared_is_an_outage(self):
-        self.sql("ALTER FUNCTION globiq_own_memberships() OWNER TO " + self.SCHEMA_OWNER)  # Not provisioned.
+        # Not provisioned: the function has the restricted owner that a migration gives it.
+        self.administer("ALTER FUNCTION globiq_own_memberships() OWNER TO " + self.SCHEMA_OWNER)
         try:
             self.assertEqual(self.context(self.worker).status_code, 503)
             self.assertEqual(self.worker.get(API + "trade-cases", secure=True).status_code, 503)
         finally:
-            self.sql("ALTER FUNCTION globiq_own_memberships() OWNER TO " + tenancy.RESOLVER)
+            self.administer("ALTER FUNCTION globiq_own_memberships() OWNER TO " + tenancy.RESOLVER)
         self.assertEqual(self.context(self.worker).status_code, 200)
 
     def test_preparing_the_isolation_never_writes_the_key_to_the_server_log(self):

@@ -350,6 +350,11 @@ jobs:
         env:
           DOCUMENT_INTAKE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Run the shared VS-001 trade, evidence and isolation exercises
+        run: |
+          "$RUNNER_TEMP/wp-m3-02/bin/python" tests/integration/postgres/wp_m3_02/shared_run.py \
+            --run-id "${{ github.run_id }}_${{ github.run_attempt }}"
+
   product-private-source:
     name: product-private-source
     runs-on: ubuntu-24.04

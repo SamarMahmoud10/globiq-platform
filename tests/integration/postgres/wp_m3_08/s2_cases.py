@@ -23,6 +23,7 @@ from globiq.platform.audit.services import Unavailable
 from globiq.platform.authorization import comparison_authority as authority, link_authority
 from globiq.platform.identity.membership.services import Denied
 from scope_review_cases import snapshot
+from sign_in_fixture import answer_lost, evidence_count
 
 
 class ComparisonS2Cases(LinkS2Cases):
@@ -69,6 +70,9 @@ class ComparisonS2Cases(LinkS2Cases):
         # Include complete predecessor history and every persisted comparison.
         return snapshot(), list(ComparisonRun.objects.order_by("pk").values())
 
+    def comparison_evidence(self):
+        return evidence_count(self.scope[0], "comparison.request")
+
     def denied_comparison(self, link, **kwargs):
         before = self.evidence()
         with self.assertRaises(Denied) as exc:
@@ -91,7 +95,9 @@ class ComparisonS2Cases(LinkS2Cases):
         link = self.linked_pair()
         self.control(link)
         key = str(uuid4())
-        self.compare(link, key=key)  # Discard the initial response.
+        with answer_lost(services), self.assertRaises(Unavailable):
+            self.compare(link, key=key)  # PostgreSQL has committed.
+        self.assertEqual((self.totals(), self.comparison_evidence()), ((1, 1, 1), 1))
         result = self.compare(link, key=key, reconcile_only=True)
         self.assertEqual(self.compare(link, key=key), result)
         self.assertEqual(set(result), authority.RESULT_FIELDS)
@@ -298,17 +304,18 @@ class ComparisonS2Cases(LinkS2Cases):
     def test_effect_audit_receipt_and_postwrite_disclosure_rollback(self):
         link = self.linked_pair()
         self.control(link)
-        for table in ("identity_comparisonrun", "identity_auditdecisionrecord", "identity_committedintent"):
+        for table, person in (("identity_comparisonrun", "actor_id"), ("identity_auditdecisionrecord", "actor_id"),
+                              ("identity_committedintent", "actor_id"), ("identity_authorizationevidence", "user_id")):
             before = self.evidence()
             with connections["custody"].cursor() as cursor:
                 cursor.execute(f"ALTER TABLE {table} ADD CONSTRAINT o23_s2_failure "
-                               f"CHECK (actor_id <> {int(link.actor_id)}) NOT VALID")
+                               f"CHECK ({person} <> {int(link.actor_id)}) NOT VALID")
             try:
                 with self.assertRaises(Unavailable) as error:
                     self.compare(link)
                 sql_error = error.exception.__context__.__cause__
                 self.assertEqual((sql_error.sqlstate, sql_error.diag.constraint_name), ("23514", "o23_s2_failure"))
-                self.assertEqual(self.evidence(), before)
+                self.assertEqual((self.evidence(), self.comparison_evidence()), (before, 0))
             finally:
                 with connections["custody"].cursor() as cursor:
                     cursor.execute(f"ALTER TABLE {table} DROP CONSTRAINT o23_s2_failure")

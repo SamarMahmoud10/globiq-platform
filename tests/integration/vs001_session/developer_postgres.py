@@ -198,7 +198,7 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 71
+EXERCISES = 76
 RUNTIME, SCHEMA_OWNER = "globiq_local_runtime", "globiq_local_schema_owner"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
 PROTECTED_GRANTS = f"""
@@ -306,14 +306,7 @@ def membership_suite():
 
         def reset(self):
             with as_owner() as admin:
-                admin.execute("""
-                    TRUNCATE identity_membershipevent, identity_admingrant, identity_invitation,
-                        identity_founderbootstrap, identity_membership, identity_organization,
-                        identity_sessiongrant, identity_securityevent, identity_auditdecisionrecord,
-                        identity_membershipversion, identity_rightsversion, identity_refusalsignal CASCADE;
-                    UPDATE auth_user SET is_active=true;
-                    UPDATE identity_accountsecurity SET locked=false;
-                """)
+                admin.execute(trade_effects.EMPTY)
                 for user_id in ids[:2]:
                     admin.execute("INSERT INTO identity_founderbootstrap(user_id) VALUES (%s)", [user_id])
 

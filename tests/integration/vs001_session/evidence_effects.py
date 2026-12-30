@@ -1,6 +1,7 @@
 """Kept authorization evidence, its atomicity and the refusal signal on a real PostgreSQL (IC-EP04-072, VS-001 GO 2).
 
-Not a runner: developer_postgres.py is the host. A developer check of one machine, not product evidence.
+Not a runner. The hosts are those of trade_effects.py: a developer check of one machine, and wp_m3_02/shared_run.py in
+hosted CI.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -15,6 +16,8 @@ from django.core.management import call_command
 from django.db import OperationalError, connection, connections, transaction
 from django.test import Client
 
+from globiq.capabilities.trade_execution.cases import services as cases
+from globiq.capabilities.trade_execution.documents import services as documents, staging
 from globiq.platform.audit import evidence, refusals
 from globiq.platform.audit.evidence_models import AuthorizationEvidence, RefusalSignal
 from globiq.platform.authorization import case_authority, evidence_reader_authority as readers
@@ -139,6 +142,7 @@ class EvidenceEffects(TradeEffects):
             "case.create": self.new_case,
             "role": lambda: self.change(self.admin, self.org, viewer["id"], "role", revision=1, role="REVIEWER"),
             "suspend": lambda: self.change(self.admin, self.org, viewer["id"], "status", revision=1, status="SUSPENDED"),
+            "remove": lambda: self.change(self.admin, self.org, viewer["id"], "status", revision=1, status="REMOVED"),
             "invite": lambda: self.post(self.admin, f"/membership/organizations/{self.org}/invitations/",
                                         {"recipient_id": self.b, "role": "VIEWER"}),
         }
@@ -151,7 +155,7 @@ class EvidenceEffects(TradeEffects):
                 self.assertEqual(runs["case.create"]().status_code, 503)
                 self.assertEqual(self.facts(), before)
         for table in ("authorizationevidence", "membershipevent"):
-            for name in ("role", "suspend", "invite"):
+            for name in ("role", "suspend", "remove", "invite"):
                 with self.subTest(table=table, command=name), self.broken(table):
                     self.assertEqual(runs[name]().status_code, 503)
                     self.assertEqual(self.facts(), before)
@@ -159,6 +163,21 @@ class EvidenceEffects(TradeEffects):
         self.assertIn("Required authorization evidence was not kept", text)
         self.assertNotIn("TOP-SECRET-VALUE", text)
         self.assertNotIn("Fictional Cedar Run", text)
+
+    def test_an_upload_and_a_version_are_kept_with_their_records_or_not_at_all(self):
+        """O12 and O13: the effect, its audit, receipt, right and evidence. Each write fails once."""
+        case, _ = self.opened()
+        upload = self.upload(case).json()["upload_intent_id"]
+        records = ("authorizationevidence", "auditdecisionrecord", "committedintent", "rightsversion")
+        before = self.facts()
+        for name, run, tables in (("O12", lambda: self.upload(case), ("uploadintent", *records)),
+                                  ("O13", lambda: self.commit(upload), ("document", "documentversion", *records))):
+            for table in tables:
+                with self.subTest(operation=name, table=table), self.broken(table):
+                    self.assertEqual(run().status_code, 503)
+                    self.assertEqual(self.facts(), before)
+        self.assertEqual(self.commit(upload).status_code, 204)
+        self.assertEqual(len(self.evidence_of("document.version.commit")), 1)
 
     def test_a_missing_or_different_policy_stops_the_effect(self):
         self.allow_case(case_authority.CREATE)
@@ -173,20 +192,53 @@ class EvidenceEffects(TradeEffects):
         self.assertEqual(self.facts(), before)
         self.assertEqual(self.new_case().status_code, 201)
 
-    def test_a_repeated_or_concurrent_request_has_one_effect_and_one_record(self):
-        self.allow_case(case_authority.CREATE)
-        key, start = str(uuid4()), Barrier(2, timeout=15)
-        clients = [self.client(self.member), self.client(self.member)]
+    def together(self, sessions, request, times=1):
+        """The same request from several sessions of one person at once, each one `times` times."""
+        start = Barrier(sessions, timeout=15)
 
         def run(client):
             try:
                 start.wait()
-                return self.send(client, "trade-cases", {"title": "Fictional Cedar Run"}, key).status_code
+                return [request(client) for _ in range(times)]
             finally:
                 connections.close_all()
 
-        with ThreadPoolExecutor(2) as pool:
-            self.assertEqual(sorted(pool.map(run, clients)), [201, 204])  # A replay without a read right has no content.
+        with ThreadPoolExecutor(sessions) as pool:
+            return [reply for replies in pool.map(run, [self.client(self.member) for _ in range(sessions)])
+                    for reply in replies]
+
+    def test_a_hundred_equal_requests_have_one_effect_and_one_record(self):
+        """Gate US-072-P2, on O09."""
+        self.allow_case(case_authority.CREATE)
+        before, key = self.facts(), str(uuid4())
+        replies = self.together(10, lambda client: self.send(
+            client, "trade-cases", {"title": "Fictional Cedar Run"}, key), times=10)
+        self.assertEqual(sorted(reply.status_code for reply in replies), [201] + [204] * 99)
+        after = self.facts()
+        self.assertEqual({table: len(after[table]) - len(before[table]) for table in self.TABLES},
+                         {**dict.fromkeys(self.TABLES, 0), "tradecase": 1, "auditdecisionrecord": 1, "committedintent": 1,
+                          "authorizationevidence": 1, "rightsversion": 1})
+
+    def test_a_concurrent_upload_and_commit_have_one_effect_and_one_record(self):
+        case, _ = self.opened()
+        key = str(uuid4())
+        replies = self.together(2, lambda client: self.upload(case, client, key))
+        self.assertEqual(sorted(reply.status_code for reply in replies), [200, 201])
+        self.assertEqual(replies[0].json(), replies[1].json())
+        self.assertEqual(len(self.evidence_of("document.upload")), 1)
+        upload, key = replies[0].json()["upload_intent_id"], str(uuid4())
+        replies = self.together(2, lambda client: self.commit(upload, client, key))
+        self.assertEqual([reply.status_code for reply in replies], [204, 204])
+        self.assertEqual(len(self.evidence_of("document.version.commit")), 1)
+        kept = self.facts()
+        self.assertEqual([len(kept[table]) for table in TradeEffects.TABLES], [1, 1, 1, 1, 3, 3])
+
+    def test_a_repeated_or_concurrent_request_has_one_effect_and_one_record(self):
+        self.allow_case(case_authority.CREATE)
+        key = str(uuid4())
+        replies = self.together(2, lambda client: self.send(client, "trade-cases", {"title": "Fictional Cedar Run"}, key))
+        # A replay without a read right has no content.
+        self.assertEqual(sorted(reply.status_code for reply in replies), [201, 204])
         before = self.facts()
         self.assertEqual(self.new_case(key).status_code, 204)
         self.assertEqual(self.send(self.worker, "trade-cases", {"title": "Fictional Harbor Run"}, key).status_code, 409)
@@ -198,10 +250,11 @@ class EvidenceEffects(TradeEffects):
         self.assertEqual(self.facts(), before)
         self.assertEqual(len(self.evidence_of("case.create")), 1)
 
-    def test_an_answer_lost_after_the_commit_is_found_and_not_sent_again(self):
-        self.allow_case(case_authority.CREATE)
-        key, backend = str(uuid4()), type(connections["default"])
-        commit = backend._commit
+    @contextmanager
+    def answer_lost(self, services):
+        """PostgreSQL commits the next effect of this owner, and the application does not learn it."""
+        backend = type(connections["default"])
+        commit, original, armed = backend._commit, services.record_receipt, [1]
 
         def lost(self_):
             commit(self_)
@@ -209,30 +262,55 @@ class EvidenceEffects(TradeEffects):
                 armed.clear()
                 raise OperationalError("synthetic loss")
 
-        armed = [1]
-        missing = self.send(self.worker, "trade-cases", {"title": "Fictional Cedar Run"}, key,
-                            HTTP_IDEMPOTENCY_RECONCILE="true")
-        self.assertEqual(missing.status_code, 503)  # Not found: no claim that nothing happened.
-        original = evidence.record_receipt
-
         def record(*args):  # Only the commit of this effect loses its answer.
             patcher.start()
             return original(*args)
 
         patcher = mock.patch.object(backend, "_commit", lost)
-        from globiq.capabilities.trade_execution.cases import services
         with mock.patch.object(services, "record_receipt", record):
             try:
-                self.assertEqual(self.new_case(key).status_code, 503)
+                yield
             finally:
                 patcher.stop()
         self.assertEqual(armed, [])
+
+    def test_an_answer_lost_after_the_commit_is_found_and_not_sent_again(self):
+        self.allow_case(case_authority.CREATE)
+        key = str(uuid4())
+        missing = self.send(self.worker, "trade-cases", {"title": "Fictional Cedar Run"}, key,
+                            HTTP_IDEMPOTENCY_RECONCILE="true")
+        self.assertEqual(missing.status_code, 503)  # Not found: no claim that nothing happened.
+        with self.answer_lost(cases):
+            self.assertEqual(self.new_case(key).status_code, 503)
         before = self.facts()
         self.assertEqual([len(before[table]) for table in ("tradecase", "committedintent")], [1, 1])
         found = self.new_case(key, HTTP_IDEMPOTENCY_RECONCILE="true")
         self.assertEqual(found.status_code, 204)
         self.assertEqual(self.facts(), before)
         self.assertEqual(len(self.evidence_of("case.create")), 1)
+
+    def test_a_lost_answer_of_an_upload_or_a_version_is_found(self):
+        case, _ = self.opened()
+        family = staging.FIXTURES["IV-01"].family
+
+        def upload(key, **headers):
+            return self.send(self.worker, f"trade-cases/{case}/document-uploads",
+                             {"fixture_id": "IV-01", "family": family}, key, **headers)
+
+        def commit(key, **headers):
+            [row] = self.rows("uploadintent")
+            return self.send(self.worker, f"document-uploads/{row['id']}/commit", {}, key, **headers)
+
+        for run, action, found in ((upload, "document.upload", 200), (commit, "document.version.commit", 204)):
+            with self.subTest(action=action):
+                key = str(uuid4())
+                with self.answer_lost(documents):
+                    self.assertEqual(run(key).status_code, 503)
+                before = self.facts()
+                self.assertEqual(len(self.evidence_of(action)), 1)
+                self.assertEqual(run(key, HTTP_IDEMPOTENCY_RECONCILE="true").status_code, found)
+                self.assertEqual(run(key).status_code, found)
+                self.assertEqual(self.facts(), before)
 
     def test_old_evidence_uses_the_versions_of_its_moment(self):
         self.opened()

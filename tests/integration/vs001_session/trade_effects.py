@@ -1,6 +1,7 @@
 """Protected case and document operations on a real PostgreSQL, through the product routes (VS-001 GO 2).
 
-Not a runner: developer_postgres.py is the host. A developer check of one machine, not product evidence.
+Not a runner. Two hosts supply the database, the restricted roles and the accounts: developer_postgres.py, which is a
+developer check of one machine and not product evidence, and wp_m3_02/shared_run.py in hosted CI.
 The private file custody works on Linux only. Here the approved synthetic bytes come from the repository
 instead, so these cases say nothing about custody. Everything else is the product.
 """
@@ -12,13 +13,14 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 from uuid import uuid4
 
-from django.db import OperationalError, connections, transaction
+from django.db import IntegrityError, OperationalError, connections, transaction
 from django.test import override_settings
 from django.utils import timezone
 
 from globiq.capabilities.trade_execution.cases import services as cases
 from globiq.capabilities.trade_execution.documents import services as documents, staging
 from globiq.platform.authorization import case_authority, document_authority
+from globiq.platform.identity import tenancy
 from globiq.platform.identity.membership import services as membership
 
 from membership_effects import Workspace
@@ -32,6 +34,17 @@ SETTINGS = {
     "SYNTHETIC_ORG_BOOTSTRAP": True, "CASE_AUTHORITY_KEY": secrets.token_urlsafe(48),
     "DOCUMENT_AUTHORITY_KEY": secrets.token_urlsafe(48),
 }
+
+
+# The owner's statements for `reset()`: four accounts without any company, ready to be used again.
+EMPTY = """
+    TRUNCATE identity_membershipevent, identity_admingrant, identity_invitation, identity_founderbootstrap,
+        identity_membership, identity_organization, identity_sessiongrant, identity_securityevent,
+        identity_auditdecisionrecord, identity_membershipversion, identity_rightsversion,
+        identity_refusalsignal CASCADE;
+    UPDATE auth_user SET is_active=true;
+    UPDATE identity_accountsecurity SET locked=false;
+"""
 
 
 def approved(path):
@@ -205,6 +218,41 @@ class TradeEffects(Workspace):
             self.assertRefused(self.upload(case), OUTAGE, before, 503)
         finally:
             self.sql("ALTER TABLE hidden_grant RENAME TO identity_admingrant")
+
+    def test_two_companies_with_the_same_case_name_stay_apart(self):
+        """AC-EP04-065-11 and 12: equal names, a known identifier, and lists while both companies have readable cases."""
+        case, _ = self.opened()
+        foreign = self.other_case()  # With the same name.
+        [[founder]] = self.ask("SELECT id FROM identity_membership WHERE user_id=%s", self.b)
+        self.allow_case(case_authority.READ, foreign, member=founder, org=self.other_org)
+        self.assertEqual(self.ask("SELECT count(*), count(DISTINCT organization_id), count(DISTINCT title) "
+                                  "FROM identity_tradecase"), [(2, 2, 1)])
+        for client, own, other in ((self.worker, str(case), foreign), (self.neighbour, foreign, str(case))):
+            listed = client.get(API + "trade-cases", secure=True)
+            self.assertEqual(listed.json(), {"cases": [{"case_id": own, "title": "Fictional Cedar Run"}],
+                                             "next_cursor": None})
+            self.assertNotIn(other, listed.content.decode())
+            opened = [client.get(f"{API}trade-cases/{item}", secure=True) for item in (own, other, uuid4())]
+            self.assertEqual([reply.status_code for reply in opened], [200, 404, 404])
+            self.assertEqual(opened[1].content, opened[2].content)
+        # The other company's server code inserts an identifier that exists here.
+        self.assertEqual(self.commit(self.upload(case).json()["upload_intent_id"]).status_code, 204)
+        [[document]] = self.ask("SELECT id FROM identity_document")
+        before = self.facts()
+        rows = {
+            "tradecase": (cases.TradeCase, {"id": case, "organization_id": self.other_org, "title": "Fictional Cedar Run"}),
+            "document": (documents.Document, {"id": document, "organization_id": self.other_org, "case_id": foreign,
+                                              "family": staging.FIXTURES["IV-01"].family}),
+            "document of a foreign case": (documents.Document, {"id": uuid4(), "organization_id": self.other_org,
+                                                                "case_id": case, "family": staging.FIXTURES["IV-01"].family}),
+        }
+        for name, (model, row) in rows.items():
+            with self.subTest(row=name):
+                with self.assertRaises(IntegrityError) as refused, transaction.atomic():
+                    tenancy.enter(self.other_org, tenancy.Basis.ACTOR)
+                    model.objects.bulk_create([model(**row)])
+                self.assertEqual(refused.exception.__cause__.sqlstate, "23503" if "foreign" in name else "23505")
+                self.assertEqual(self.facts(), before)
 
     def same_answer(self, runs, status, step):
         """The caller's own object, one of another company and one that does not exist: one status, the same bytes."""

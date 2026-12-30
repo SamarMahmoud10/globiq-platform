@@ -53,7 +53,7 @@ from globiq.platform.identity.membership.services import Denied, users_locked
 from globiq.platform.identity.models import AccountSecurity, Person
 from globiq.platform.identity.services import resolve, revoke_all, session_digest
 from scope_review_cases import snapshot
-from sign_in_fixture import enter
+from sign_in_fixture import answer_lost, enter, evidence_count
 from wp_m2_01 import RUNNER
 
 # Artifact identity reference -> disposable actor label. Each label is a
@@ -607,10 +607,10 @@ class RecheckCases(unittest.TestCase):
     def coverages(self):
         return ScopeReviewCoverage.objects.filter(organization_id=self.org).count()
 
-    def audit_insert(self, verb):
+    def audit_insert(self, verb, table="identity_auditdecisionrecord"):
         self.cluster.verify_receipt(self.cluster.receipt)
         preposition = "FROM" if verb == "REVOKE" else "TO"
-        self.cluster.admin(f"{verb} INSERT ON proof.identity_auditdecisionrecord {preposition} {RUNNER}",
+        self.cluster.admin(f"{verb} INSERT ON proof.{table} {preposition} {RUNNER}",
                            database=self.cluster.name)
 
     def wait_for_blocker(self, waiter, holder, future):
@@ -909,6 +909,15 @@ class RecheckCases(unittest.TestCase):
         self.assertEqual(CommittedIntent.objects.filter(effect_id=run.pk).count(), 1)
         self.assertEqual(self.disclosures(run, recheck.DISCLOSURE_OPERATION), (2, 2))
 
+    def test_lost_answer_is_reconciled(self):
+        _, prior, link = self.staged(disclose=False)
+        key, runs = str(uuid4()), self.runs()
+        with answer_lost(recheck), self.assertRaises(Unavailable):
+            self.recheck(link, prior, key=key)
+        for options in ({"reconcile_only": True}, {}):
+            self.assertEqual(self.recheck(link, prior, key=key, **options), recheck_authority.ACKNOWLEDGEMENT)
+            self.assertEqual((self.runs(), evidence_count(self.org, "comparison.recheck")), (runs + 1, 1))
+
     def test_reconcile_only_raises_unresolved_without_any_effect(self):
         _, prior, link = self.staged()
         self.denied(self.recheck, link, prior, exception=UnresolvedIntent, reconcile_only=True)
@@ -1189,16 +1198,20 @@ class RecheckCases(unittest.TestCase):
     # --------------------------------------------- database audit and locking
 
     def test_rejected_audit_insert_rolls_back_the_command(self):
+        """Also the effect itself, its receipt and its authorization evidence."""
         _, prior, link = self.staged(disclose=False)
         before, runs = self.history(), self.runs()
-        self.audit_insert("REVOKE")
-        try:
-            with self.assertRaises(Unavailable):
-                self.recheck(link, prior)
-        finally:
-            self.audit_insert("GRANT")
-        self.assertEqual(self.runs(), runs)
-        self.assert_preserved(before, self.history())
+        for table in ("identity_auditdecisionrecord", "identity_comparisonrun", "identity_committedintent",
+                      "identity_authorizationevidence"):
+            with self.subTest(table=table):
+                self.audit_insert("REVOKE", table)
+                try:
+                    with self.assertRaises(Unavailable):
+                        self.recheck(link, prior)
+                finally:
+                    self.audit_insert("GRANT", table)
+                self.assertEqual((self.runs(), evidence_count(self.org, "comparison.recheck")), (runs, 0))
+                self.assert_preserved(before, self.history())
         self.assertEqual(self.recheck(link, prior), recheck_authority.ACKNOWLEDGEMENT)
         evidence("command_audit_rejected_by_postgresql", runs_after_failure=runs, runs_after_retry=self.runs())
 

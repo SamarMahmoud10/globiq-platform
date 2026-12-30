@@ -75,7 +75,23 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         (EVIDENCE, "            return record(*args, **facts)\n",
          "            from django.db import transaction\n            with transaction.atomic():\n"
          "                return record(*args, **facts)\n")],
-        ["test_effect_audit_receipt_and_evidence_are_kept_together_or_not_at_all"]),
+        ["test_effect_audit_receipt_and_evidence_are_kept_together_or_not_at_all",
+         "test_an_upload_and_a_version_are_kept_with_their_records_or_not_at_all"]),
+    "receipt of an earlier case ignored": ([
+        (CASES, "prior = locked_create_receipt(member.user_id, key)", "prior = None")],
+        ["test_a_hundred_equal_requests_have_one_effect_and_one_record"]),
+    "receipt of an earlier upload ignored": ([
+        (DOCUMENTS, "prior = locked_create_receipt(member.user_id, key)", "prior = None")],
+        ["test_a_concurrent_upload_and_commit_have_one_effect_and_one_record",
+         "test_a_lost_answer_of_an_upload_or_a_version_is_found"]),
+    "list with the cases of every company": ([
+        (CASES, "queryset = _cases(member).filter(pk__in=visible)", "queryset = TradeCase.objects.all()")],
+        ["test_two_companies_with_the_same_case_name_stay_apart"]),
+    "document in a case of another company accepted": ([
+        ("identity/migrations/0005_document_intake.py",
+         '"document_case_scope_fk", "document", "tradecase", "organization_id, case_id", "organization_id, id"',
+         '"document_case_scope_fk", "document", "tradecase", "case_id", "id"')],
+        ["test_two_companies_with_the_same_case_name_stay_apart"]),
     "latest version used for old evidence": ([(EVIDENCE, "return following is None or moment < following.effective_from",
                                                "return following is None")],
                                              ["test_old_evidence_uses_the_versions_of_its_moment"]),

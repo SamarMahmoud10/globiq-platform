@@ -15,9 +15,13 @@ prepare the isolation after it. The runtime role is never a member of another ro
 The MIGRATOR of the disposable cluster may skip them, so that a suite can seed and check two companies. A
 custodian that it becomes with SET ROLE may not.
 """
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import os
 import secrets
-from threading import Lock
+from threading import Event, Lock
+from time import monotonic, sleep
+from unittest.mock import patch
 
 from wp_m2_01 import MIGRATOR, RUNNER
 
@@ -129,6 +133,80 @@ def clear():
             _admin("DELETE FROM identity_emailcredential; TRUNCATE identity_authorizationevidence;")
             _state["enrolled"] = frozenset()
     close_isolation()
+
+
+def evidence_count(organization_id, action):
+    """Rows that the owner of the tables sees. RUNNER cannot read them."""
+    from globiq.platform.audit.evidence_models import AuthorizationEvidence
+
+    return AuthorizationEvidence.objects.using("custody").filter(organization_id=organization_id, action=action).count()
+
+
+@contextmanager
+def answer_lost(services):
+    """PostgreSQL commits the next effect of this owner, and the application does not learn it."""
+    from django.db import OperationalError, connection
+
+    commit, record, state = connection.commit, services.record_applied, set()
+
+    def recorded(*args):
+        state.add("recorded")
+        return record(*args)
+
+    def losing():
+        commit()
+        if state == {"recorded"}:  # The first commit after the record. Later ones are answered.
+            state.add("lost")
+            raise OperationalError("Synthetic lost commit acknowledgement")
+
+    with patch.object(services, "record_applied", recorded), patch.object(connection, "commit", losing):
+        yield
+    connection.close()
+    if "lost" not in state:
+        raise AssertionError("No commit answer was lost")
+
+
+def twice_at_once(case, services, first, second):
+    """One command on two connections. The first waits before its audit until PostgreSQL reports that the second waits for it."""
+    from django.db import connection, connections
+
+    entered, ready, release, pids = Event(), Event(), Event(), {}
+    record = services.record_applied
+
+    def pause(*args):
+        entered.set()
+        case.assertTrue(release.wait(20))
+        return record(*args)
+
+    def run(name, command):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                pids[name] = cursor.fetchone()[0]
+            if name == "second":
+                ready.set()
+            return command()
+        finally:
+            connections.close_all()
+
+    def blocked():
+        with connections["custody"].cursor() as cursor:
+            cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [pids["first"], pids["second"]])
+            return cursor.fetchone()[0]
+
+    with patch.object(services, "record_applied", side_effect=pause), ThreadPoolExecutor(max_workers=2) as pool:
+        one = pool.submit(run, "first", first)
+        try:
+            case.assertTrue(entered.wait(10))
+            two = pool.submit(run, "second", second)
+            case.assertTrue(ready.wait(10))
+            deadline = monotonic() + 7
+            while not blocked():
+                case.assertTrue(monotonic() < deadline and not two.done(), "No PostgreSQL lock wait was observed")
+                sleep(0.01)
+        finally:
+            release.set()
+        return one.result(timeout=20), two.result(timeout=20)
 
 
 def assert_trade_evidence(case, effect, action, owner, intent):
