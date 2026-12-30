@@ -10,6 +10,7 @@ from ....platform.audit.intents import Intent, IntentConflict, canonical_digest,
 from ....platform.audit.models import CommittedIntent
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import finding_authority as authority
+from ....platform.authorization.enforcement import READ, OwnerOperation
 from ....platform.authorization.link_authority import S2
 from ....platform.authorization.review_authority import Validity
 from ....platform.identity.membership.services import Denied
@@ -131,7 +132,10 @@ def get_finding(request, *, finding_id, expected_revision):
     _validate(request, finding_id, expected_revision)
     try:
         with transaction.atomic(durable=True):
-            finding = Finding.objects.select_related("run").filter(pk=finding_id, revision=expected_revision).first()
+            reader = OwnerOperation(request, "finding.detail.read", READ).qualify()
+            finding = Finding.objects.select_related("run").filter(
+                pk=finding_id, revision=expected_revision, run__organization_id=reader.organization_id,
+            ).first()
             if finding is None:
                 raise Denied
             grant = _qualify(request, finding.run_id, finding.run.revision, authority.DISCLOSE)

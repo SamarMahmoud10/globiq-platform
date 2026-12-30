@@ -17,6 +17,7 @@ from ....platform.audit.services import AppliedDecision, Unavailable, locked_rec
 from ....platform.authorization import case_authority, comparison_authority as authority
 from ....platform.authorization import comparison_projection_authority
 from ....platform.authorization import link_authority, recheck_authority, scope_review_authority
+from ....platform.authorization.enforcement import LINKED_CHANGE, OwnerOperation
 from ....platform.authorization.review_authority import PersonBinding, Validity
 from ....platform.identity.membership.services import Denied
 from ....platform.identity.services import resolve
@@ -33,6 +34,7 @@ from .freshness import CURRENT, _assess as _assess_freshness
 from .models import ComparisonRun, RULE_ID, RULE_STATUS, RULE_VERSION
 
 OPERATION = "request_demo_comparison"
+ACTION = "comparison.request"
 # Every command that creates a ComparisonRun, for the exact-link history guard.
 COMMAND_OPERATIONS = ("request_demo_comparison", "request_explicit_recheck")
 PURPOSE = "demo_quantity_lot"
@@ -360,8 +362,9 @@ def _m402_authorities(member, link, link_grant, profile):
     return execute, disclose
 
 
-def _qualified_context(request, pair, link_id, expected_link_revision, profile):
-    member, coverage, grant = link_services._qualified(request, pair, "LINK_READ", profile=profile)
+def _qualified_context(request, pair, link_id, expected_link_revision, profile, registered=None):
+    member, coverage, grant = link_services._qualified(request, pair, "LINK_READ", profile=profile,
+                                                       registered=registered)
     link = link_services._lookup(member, pair, coverage, profile=profile).filter(pk=link_id).first()
     if link is None or str(link.revision) != expected_link_revision:
         raise Denied
@@ -408,7 +411,9 @@ def qualify_finding_run(request, run_id, revision):
     """Qualify the exact committed S2 run inside the Findings transaction."""
     if connection.vendor != "postgresql" or not connection.in_atomic_block:
         raise Unavailable("Owning PostgreSQL transaction required")
-    run = ComparisonRun.objects.select_related("link").filter(pk=run_id, revision=revision).first()
+    run = ComparisonRun.objects.select_related("link").filter(
+        pk=run_id, revision=revision, organization_id=OwnerOperation(request).qualify().organization_id,
+    ).first()
     if run is None:
         raise Denied
     pair = link_services.Pair(run.case_id, run.invoice_document_id, run.invoice_version_id,
@@ -877,7 +882,9 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
     # can never run a comparison through this command.
     if profile is None or not profile.permits(authority.EXECUTE):
         raise Denied
-    candidate_link = VersionScopeLink.objects.filter(pk=link_id).first()
+    candidate_link = VersionScopeLink.objects.filter(
+        pk=link_id, organization_id=OwnerOperation(request, ACTION, LINKED_CHANGE).qualify().organization_id,
+    ).first()
     if candidate_link is None:
         raise Denied
     pair = link_services.Pair(
@@ -887,13 +894,13 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
     try:
         with transaction.atomic(durable=True):
             member, coverage, grant, link, rights = _qualified_context(
-                request, pair, link_id, expected_link_revision, profile,
+                request, pair, link_id, expected_link_revision, profile, ACTION,
             )
             m402 = profile.pair_ref is not None
 
             def requalify():
                 current_member, current_coverage, current_grant, current_link, current = _qualified_context(
-                    request, pair, link_id, expected_link_revision, profile,
+                    request, pair, link_id, expected_link_revision, profile, ACTION,
                 )
                 if (current_member.pk != member.pk or current_member.revision != member.revision
                         or current_coverage != coverage or current_grant != grant

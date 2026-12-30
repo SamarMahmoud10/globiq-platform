@@ -1,7 +1,7 @@
 """The outer boundary of every answer: who may write a session cookie, and what may be cached."""
 from django.conf import settings
 from django.http import QueryDict
-from django.utils.cache import patch_cache_control, patch_vary_headers
+from django.utils.cache import patch_vary_headers
 
 from .attempts import from_trusted_proxy
 
@@ -10,10 +10,22 @@ CSRF_COOKIE = settings.CSRF_COOKIE_NAME
 CONTEXT_ROUTE = "/auth/context/"
 SESSION_ROUTES = {"/auth/csrf/", "/auth/login/", "/auth/session/", "/auth/logout/", CONTEXT_ROUTE}
 _PERMITTED = "_globiq_permitted_cookies"
+# Directives that would let something keep a copy, and the one that is written again.
+STORING = {"public", "max-age", "s-maxage", "immutable", "stale-while-revalidate", "stale-if-error", "no-store"}
 
 
 def permit_cookies(request, *names):
     setattr(request, _PERMITTED, names)
+
+
+def private(response):
+    """No copy of any answer. The API has no public route, so this covers successes, refusals,
+    redirects and the errors that Django makes before a route runs."""
+    kept = [item.strip() for item in response.headers.get("Cache-Control", "").split(",") if item.strip()]
+    kept = [item for item in kept if item.split("=")[0].strip().lower() not in STORING]
+    response.headers["Cache-Control"] = ", ".join([*kept, "no-store"])
+    patch_vary_headers(response, ("Cookie",))
+    return response
 
 
 class SessionBoundary:
@@ -43,12 +55,9 @@ class SessionBoundary:
         for name in (SESSION_COOKIE, CSRF_COOKIE):
             if name not in permitted:
                 response.cookies.pop(name, None)
-        if request.path_info.startswith("/auth/"):
-            if request.path_info in SESSION_ROUTES:
-                response = self._session_answer(response, request.path_info)
-            patch_cache_control(response, no_store=True)
-            patch_vary_headers(response, ("Cookie",))
-        return response
+        if request.path_info in SESSION_ROUTES:
+            response = self._session_answer(response, request.path_info)
+        return private(response)
 
     @staticmethod
     def _session_answer(response, route):

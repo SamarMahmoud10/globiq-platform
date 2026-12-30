@@ -14,6 +14,7 @@ from ....platform.audit.intents import Intent, IntentConflict, canonical_digest,
 from ....platform.audit.models import CommittedIntent
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_read_authority, provenance_authority as rights
+from ....platform.authorization.enforcement import LINKED_CHANGE
 from ....platform.identity.membership.models import Membership
 from ....platform.identity.membership.services import Denied, actor_now
 from ..cases.services import UnresolvedIntent, locked_member
@@ -45,7 +46,7 @@ def _history(version):
 
 
 @contextmanager
-def _scope(request, case_id, document_id, version_id):
+def _scope(request, case_id, document_id, version_id, action=None, paths=()):
     if (not rights.enabled() or not isinstance(request, HttpRequest)
             or any(type(ref) is not UUID for ref in (case_id, document_id, version_id))):
         raise Denied
@@ -57,7 +58,7 @@ def _scope(request, case_id, document_id, version_id):
                 cursor.execute("SHOW transaction_isolation")
                 if cursor.fetchone()[0] != "read committed":
                     raise Unavailable("Read committed provenance transaction required")
-            member = locked_member(request, rights.ROLES)
+            member = locked_member(request, rights.ROLES, action, paths)
             version = rights.exact_version(organization_id=member.organization_id, case_id=case_id,
                                            document_id=document_id, version_id=version_id)
             yield member, version
@@ -224,7 +225,8 @@ def submit(request, *, case_id, document_id, version_id, preparer_membership_id,
     """
     if type(preparer_membership_id) is not UUID or not positive_revision(expected_revision):
         raise Denied
-    with _scope(request, case_id, document_id, version_id) as (member, version):
+    with _scope(request, case_id, document_id, version_id,
+                "provenance.amendment.submit", LINKED_CHANGE) as (member, version):
         grant = _qualify(request, member, version, rights.SUBMIT, timezone.now())
         preparer = Membership.objects.filter(pk=preparer_membership_id, organization_id=member.organization_id).first()
         if preparer is None:

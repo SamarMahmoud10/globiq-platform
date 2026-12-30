@@ -25,6 +25,7 @@ from ....platform.audit.intents import Intent, positive_revision
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, link_authority
 from ....platform.authorization import recheck_authority as authority, scope_review_authority
+from ....platform.authorization.enforcement import LINKED_CHANGE
 from ....platform.authorization.review_authority import Validity
 from ....platform.decision_qualification import services as reliance
 from ....platform.identity.membership.services import Denied
@@ -130,7 +131,7 @@ def qualified_requester(request, link_id, expected_link_revision, prior_run_id, 
             or type(expected_link_revision) is not str or not expected_link_revision.isdecimal()):
         raise Denied
     profile = PROFILE
-    member = locked_member(request, authority.ROLES)
+    member = locked_member(request, authority.ROLES, "comparison.recheck", LINKED_CHANGE)
     current = resolve(request)
     if current is None:
         raise Denied

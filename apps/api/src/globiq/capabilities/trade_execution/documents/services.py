@@ -9,6 +9,7 @@ from django.utils import timezone
 from ....platform.audit.intents import Intent, IntentConflict
 from ....platform.audit.services import AppliedDecision, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_authority as rights
+from ....platform.authorization.enforcement import LINKED_CHANGE
 from ....platform.identity.membership.models import Role
 from ....platform.identity.membership.services import Denied, actor_now
 from ..cases.models import TradeCase
@@ -20,7 +21,7 @@ from .staging import SUCCESSORS, CustodyUnavailable, intake_fixture, lineage_qua
 def _context(request, case_id):
     if not rights.enabled():
         raise Denied
-    member = locked_member(request, (Role.CONTRIBUTOR,))
+    member = locked_member(request, (Role.CONTRIBUTOR,), "document.upload", LINKED_CHANGE)
     case = _case(member, case_id)
     return member, case
 
@@ -148,7 +149,7 @@ def commit(request, *, upload_id, key, reconcile_only=False):
     with transaction.atomic(durable=True):
         if not rights.enabled():
             raise Denied
-        member = locked_member(request, (Role.CONTRIBUTOR,))
+        member = locked_member(request, (Role.CONTRIBUTOR,), "document.version.commit", LINKED_CHANGE)
         upload = UploadIntent.objects.filter(
             pk=upload_id, organization_id=member.organization_id, membership_id=member.pk, actor_id=member.user_id,
         ).first()

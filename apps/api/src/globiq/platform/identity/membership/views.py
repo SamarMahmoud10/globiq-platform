@@ -1,12 +1,16 @@
 from django.conf import settings
 from django.db import Error as DatabaseLayerError
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import serializers
 from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.response import Response
 
+from ...authorization.denial import HIDDEN_RESOURCE, SAFE_OUTAGE
+from ...authorization.http import OwnerView, answer
 from ...authorization.trusted_context import NOT_AUTHENTICATED, Outcome, Phase, Reason, TrustedContext
 from ..services import AuthenticationRequired
-from ..views import IdentityView, SessionView, refusal
+from ..views import SessionView, refusal
 from . import services
 from .models import MembershipStatus, Role
 
@@ -42,17 +46,23 @@ class StatusInput(Strict):
     status = serializers.ChoiceField(choices=[MembershipStatus.SUSPENDED, MembershipStatus.REMOVED])
 
 
-class MembershipView(IdentityView):
+@method_decorator(never_cache, name="dispatch")
+class MembershipView(OwnerView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if request.query_params:
+            raise ValidationError("Unexpected query parameters.")
+
     def handle_exception(self, exc):
         if isinstance(exc, services.SessionEnded):
             # The same answer as a request that arrives without a session.
             return super().handle_exception(NotAuthenticated())
         if isinstance(exc, services.Denied):
-            return Response({"detail": "Operation unavailable."}, status=404)
+            return answer(HIDDEN_RESOURCE, "Operation unavailable.")
         if isinstance(exc, services.Conflict):
             return Response({"detail": "Current state does not allow this operation."}, status=409)
-        if isinstance(exc, (DatabaseLayerError, services.AuthorityUnavailable)):
-            return Response({"detail": "Membership operation unavailable."}, status=503)
+        if isinstance(exc, DatabaseLayerError):
+            return answer(SAFE_OUTAGE, "Membership operation unavailable.")
         return super().handle_exception(exc)
 
     def validated(self, request, serializer):

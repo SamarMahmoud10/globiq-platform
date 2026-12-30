@@ -15,10 +15,11 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from ....platform.audit.intents import positive_revision
 from ....platform.audit.services import Unavailable
+from ....platform.authorization.denial import HIDDEN_RESOURCE, SAFE_OUTAGE
+from ....platform.authorization.http import OwnerView, answer
 from ....platform.identity.membership.services import Denied
 from ..comparison import projection_queries
 from ..documents import provenance
@@ -30,16 +31,16 @@ LINK_QUERY = ("invoice_document", "invoice_version", "packing_document", "packin
 
 
 @method_decorator(never_cache, name="dispatch")
-class ReviewerReadView(APIView):
+class ReviewerReadView(OwnerView):
     """GET only. HEAD, OPTIONS and every write method are rejected before any service is called."""
 
     http_method_names = ["get"]
 
     def handle_exception(self, exc):
         if isinstance(exc, Denied):
-            return Response({"detail": "Review information unavailable."}, status=404)
+            return answer(HIDDEN_RESOURCE, "Review information unavailable.")
         if isinstance(exc, (Unavailable, DatabaseError)):
-            return Response({"detail": "Review information temporarily unavailable."}, status=503)
+            return answer(SAFE_OUTAGE, "Review information temporarily unavailable.")
         return super().handle_exception(exc)
 
     @staticmethod

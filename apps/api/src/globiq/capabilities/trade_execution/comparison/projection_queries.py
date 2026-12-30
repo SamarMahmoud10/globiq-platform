@@ -9,6 +9,7 @@ from django.http import HttpRequest
 from ....platform.audit.intents import positive_revision
 from ....platform.audit.services import Unavailable
 from ....platform.authorization import comparison_projection_authority as authority, link_authority
+from ....platform.authorization.enforcement import READ
 from ....platform.decision_qualification import services as reliance
 from ....platform.identity.membership.services import Denied
 from ....platform.identity.services import resolve, session_digest
@@ -18,6 +19,7 @@ from .models import ComparisonRun
 
 
 logger = logging.getLogger(__name__)
+REGISTERED = {authority.DETAIL: "comparison.detail.read", authority.SUMMARY: "comparison.lifecycle.read"}
 
 
 def qualified_recipient(request, run_id, expected_revision, action):
@@ -26,7 +28,7 @@ def qualified_recipient(request, run_id, expected_revision, action):
             or not connection.in_atomic_block or type(action) is not str or action not in authority.POLICY
             or type(run_id) is not UUID or not positive_revision(expected_revision)):
         raise Denied
-    member = locked_member(request, authority.POLICY[action][0])
+    member = locked_member(request, authority.POLICY[action][0], REGISTERED[action], READ)
     current = resolve(request)
     if current is None:
         raise Denied

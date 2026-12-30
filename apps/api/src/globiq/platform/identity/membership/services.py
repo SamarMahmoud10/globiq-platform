@@ -7,10 +7,11 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connections, transaction
 
-from ...authorization.trusted_context import NOT_AUTHENTICATED, Outcome, Phase, TrustedContext
+from ...authorization import eligibility, enforcement
 from ..clock import database_now
 from ..models import AccountSecurity
 from ..services import resolve, session_digest
+from .errors import AuthorityUnavailable, Conflict, Denied, SessionEnded  # noqa: F401 - owners import them here
 from .models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent,
     MembershipStatus, Organization, Role,
@@ -18,22 +19,7 @@ from .models import (
 
 MEMBER_CONSTRAINTS = {"identity_one_active_membership", "identity_one_current_org_membership"}
 INVITATION_LIFETIME = timedelta(hours=24)  # Synthetic workspace only.
-
-
-class Denied(Exception):
-    pass
-
-
-class SessionEnded(Denied):
-    """The session or its account ended, perhaps while the command waited for a lock."""
-
-
-class Conflict(Exception):
-    pass
-
-
-class AuthorityUnavailable(Exception):
-    """The current authority cannot be read or is ambiguous. Never a permission."""
+STATUS_ACTIONS = {MembershipStatus.SUSPENDED: "membership.suspend", MembershipStatus.REMOVED: "membership.remove"}
 
 
 def conflict_for(exc, names):
@@ -74,20 +60,32 @@ def session_guard(request, actor_id):
     return check
 
 
-def admin_now(context, actor_id, org_id, phase=Phase.UNDER_LOCK):
+def admin_command(request, action):
+    """One administrative command. The registry decides it by the Admin Grant and never by a role."""
+    return enforcement.OwnerOperation(request, action, enforcement.LINKED_CHANGE)
+
+
+def admin_now(context, actor_id, org_id):
     """The current session, account, membership and Admin Grant of the original actor.
 
-    Repeat it after the last lock, and after the effect and its audit: an insert can wait too.
+    The first call pins the actor. Repeat it after the last lock, and after the effect and its audit:
+    an insert can wait too.
     """
-    result = context.resolve(phase, requires_qualified_person=False)
-    if result.outcome is Outcome.UNKNOWN:
-        raise AuthorityUnavailable
-    if result.reason in NOT_AUTHENTICATED:
-        raise SessionEnded
-    actor = result.actor
-    if actor is None or (actor.user_id, actor.organization_id, actor.admin_grant) != (actor_id, org_id, True):
+    actor = context.qualify()
+    if (actor.user_id, actor.organization_id, context.basis) != (
+        actor_id, org_id, eligibility.Basis.ADMIN_GRANT,
+    ):
         raise Denied
     return actor
+
+
+def another_person(actor, target):
+    """Nobody administers their own membership, also not through a second account of the same person."""
+    security = AccountSecurity.objects.filter(user_id=target.user_id).first()
+    if security is None or eligibility.same_person(
+        actor, target.user_id, target.pk, security.evidence, security.person_id,
+    ):
+        raise Denied
 
 
 def usable(user):
@@ -169,8 +167,8 @@ def token_digest(raw):
 def invite(request, actor_id, org_id, *, recipient_id, role):
     if actor_id == recipient_id or role not in Role.values:
         raise Denied
-    context = TrustedContext(request)
-    admin_now(context, actor_id, org_id, Phase.INITIAL)
+    context = admin_command(request, "membership.invite")
+    admin_now(context, actor_id, org_id)
     try:
         with transaction.atomic():
             users = users_locked(actor_id, recipient_id)
@@ -255,27 +253,34 @@ def accept(request, actor_id, *, invitation_token):
 
 @transaction.atomic
 def change_member(request, actor_id, org_id, member_id, *, revision, role=None, status=None):
+    if role in Role.values and status is None:
+        name = "membership.role.change"
+    elif role is None and status in STATUS_ACTIONS:
+        name = STATUS_ACTIONS[status]
+    else:
+        raise Denied
+    context = admin_command(request, name)
+    admin_now(context, actor_id, org_id)  # Before any fact of the target is read.
     target_user = Membership.objects.filter(pk=member_id, organization_id=org_id).values_list(
         "user_id", flat=True,
     ).first()
     if target_user is None or target_user == actor_id:
         raise Denied
-    context = TrustedContext(request)
-    admin_now(context, actor_id, org_id, Phase.INITIAL)
     users = users_locked(actor_id, target_user)
     org = locked_org(org_id)
     member = Membership.objects.select_for_update().filter(
         pk=member_id, organization=org, user_id=target_user,
     ).first()
-    admin_now(context, actor_id, org_id)
+    actor = admin_now(context, actor_id, org_id)
     if member is None or AdminGrant.objects.filter(membership=member, revoked_at__isnull=True).exists():
         # Every active admin-holder uses a separate secure path, including the
         # last admin. No routine operation may remove their authority.
         raise Denied
+    another_person(actor, member)
     if member.revision != revision:
         raise Conflict
     before = state(member)
-    if role in Role.values and status is None:
+    if status is None:
         if member.status != MembershipStatus.ACTIVE or not usable(users[target_user]):
             raise Denied
         if member.role == role:
@@ -283,15 +288,13 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
             return member
         member.role = role
         action = "ROLE_CHANGE"
-    elif role is None and status in (MembershipStatus.SUSPENDED, MembershipStatus.REMOVED):
+    else:
         if member.status == status or member.status == MembershipStatus.REMOVED:
             raise Conflict
-        if member.status != MembershipStatus.ACTIVE and status != MembershipStatus.REMOVED:
-            raise Denied
+        if member.status != MembershipStatus.ACTIVE:
+            raise Denied  # Suspension and removal need another ACTIVE member.
         member.status = status
         action = "SUSPEND" if status == MembershipStatus.SUSPENDED else "REMOVE"
-    else:
-        raise Denied
     member.revision += 1
     member.save(update_fields=["status", "role", "revision"])
     audit(org, actor_id, action, member.pk, before=before, after=state(member))

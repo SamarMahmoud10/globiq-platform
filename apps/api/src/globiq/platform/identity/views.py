@@ -2,15 +2,13 @@ import json
 import logging
 
 from django.core.exceptions import SuspiciousOperation
-from django.db import DatabaseError
 from django.db import Error as DatabaseLayerError
 from django.http import JsonResponse
 from django.http.request import RawPostDataException, UnreadablePostError
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
-from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from rest_framework.exceptions import MethodNotAllowed, ValidationError
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -49,21 +47,6 @@ def refusal(code, headers=None):
 
 def csrf_failure(request, reason=""):
     return refusal("CSRF_REJECTED")
-
-
-@method_decorator(never_cache, name="dispatch")
-class IdentityView(APIView):
-    """The base of the membership routes, which keep their own answers."""
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        if request.query_params:
-            raise ValidationError("Unexpected query parameters.")
-
-    def handle_exception(self, exc):
-        if isinstance(exc, DatabaseError):
-            return Response({"detail": "Identity unavailable."}, status=503)
-        return super().handle_exception(exc)
 
 
 class SessionView(APIView):
