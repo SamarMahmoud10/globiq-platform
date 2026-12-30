@@ -16,8 +16,8 @@ const B = `${'B'.repeat(42)}E`
 // An answer with exactly these headers.
 const raw = (status, body, headers = {}) =>
   new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status, headers })
-// The cache header that the contract puts on every answer.
-const CACHE = { 'Cache-Control': 'no-store' }
+// The cache headers that the contract puts on every answer.
+const CACHE = { 'Cache-Control': 'no-store', Vary: 'Cookie' }
 const reply = (status, body, headers = {}) => raw(status, body, { ...CACHE, ...headers })
 const problem = (status, code, headers) => reply(status, { error: { code, message: 'x' } }, headers)
 const apiFor = (response) => createSessionApi({ fetchImpl: async () => response })
@@ -350,10 +350,10 @@ test('refused contract examples never open a workspace', async () => {
     if (result.kind !== 'unavailable') accepted.push(id.slice(-3))
   }
 
-  // Refused here too: no Cache-Control (050) and `private` alone (051). Accepted:
-  // the Vary and type headers, which this client does not check (052, 053), and
-  // outer spaces, which fetch removes (067, 074).
-  assert.deepEqual(accepted, ['052', '053', '067', '074'])
+  // Refused here too: no Cache-Control (050), `private` alone (051) and a Vary
+  // without Cookie (052). Accepted: the type header, which this client does not
+  // check (053), and outer spaces, which fetch removes (067, 074).
+  assert.deepEqual(accepted, ['053', '067', '074'])
   assert.ok(cases.length >= 80, `only ${cases.length} examples found`)
 })
 
@@ -520,7 +520,7 @@ const ANSWERS = [
 test('an answer without no-store is refused on every route, errors included', async () => {
   for (const [name, call, status, body, headers, refused] of ANSWERS) {
     for (const value of WITHOUT_NO_STORE) {
-      const response = raw(status, body, { ...headers, ...(value === null ? {} : { 'Cache-Control': value }) })
+      const response = raw(status, body, { ...headers, Vary: 'Cookie', ...(value === null ? {} : { 'Cache-Control': value }) })
       const result = await call(apiFor(response))
       assert.deepEqual(result, { kind: refused }, `${name}, Cache-Control: ${value}`)
       assert.equal(response.bodyUsed, false, `${name}: the body was read`)
@@ -532,10 +532,21 @@ test('no-store is found among other directives, in any case', async () => {
   const values = ['no-store', 'NO-STORE', 'private, no-store', 'no-cache,no-store, must-revalidate', 'max-age=0 , No-Store , private']
   for (const value of values) {
     for (const [name, call, status, body, headers, refused] of ANSWERS) {
-      const result = await call(apiFor(raw(status, body, { ...headers, 'Cache-Control': value })))
+      const result = await call(apiFor(raw(status, body, { ...headers, Vary: 'Cookie', 'Cache-Control': value })))
       // With the header, each answer is classified instead of refused.
       assert.notEqual(result.kind, refused, `${name}, Cache-Control: ${value}`)
     }
+  }
+})
+
+test('an answer must also vary by cookie', async () => {
+  for (const [name, call, status, body, headers, refused] of ANSWERS) {
+    for (const value of [null, '', 'Accept', 'Cookies', 'X-Cookie']) {
+      const answer = { ...headers, 'Cache-Control': 'no-store', ...(value === null ? {} : { Vary: value }) }
+      assert.deepEqual(await call(apiFor(raw(status, body, answer))), { kind: refused }, `${name}, Vary: ${value}`)
+    }
+    const listed = { ...headers, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding, cookie' }
+    assert.notEqual((await call(apiFor(raw(status, body, listed)))).kind, refused, `${name}: a listed Cookie`)
   }
 })
 
@@ -545,7 +556,7 @@ test('QA-EP03-047-19: a context without a usable cache header or binding opens n
   assert.equal((await apiFor(raw(200, body, bound)).readContext()).workspace.organization, 'Nile Trade')
 
   const broken = [
-    { 'X-Globiq-Session-Binding': A },
+    { Vary: 'Cookie', 'X-Globiq-Session-Binding': A },
     { ...bound, 'Cache-Control': 'private' },
     { ...CACHE },
     { ...CACHE, 'X-Globiq-Session-Binding': `${A}, ${A}` },
@@ -562,7 +573,7 @@ test('a refused answer removes the company that was on the screen', async () => 
   let call = 0
   const api = createSessionApi({
     fetchImpl: async (path) => {
-      const headers = call++ % 3 === bad ? { 'Cache-Control': 'private' } : { ...CACHE }
+      const headers = call++ % 3 === bad ? { ...CACHE, 'Cache-Control': 'private' } : { ...CACHE }
       headers['X-Globiq-Session-Binding'] = A
       return raw(200, path === '/auth/context/' ? body : { userId: 7 }, headers)
     },

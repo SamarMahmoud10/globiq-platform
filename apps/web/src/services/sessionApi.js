@@ -14,10 +14,15 @@ export const EXPECTED_BINDING_HEADER = 'X-Globiq-Expected-Session-Binding'
 
 const BINDING = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/
 
-// Every answer of these routes, errors included, must say `no-store` (OpenAPI
-// header CacheControlNoStore, AC-EP03-047-16). The `cache` option of a request
-// does not show what the server, or a proxy on the way, declared.
+// Every answer of these routes, errors included, must say `no-store` and vary by
+// cookie (OpenAPI headers CacheControlNoStore and VaryCookie, AC-EP03-047-16).
+// The `cache` option of a request does not show what the server, or a proxy on
+// the way, declared.
 const NO_STORE = /^(.*,)?[ \t]*no-store[ \t]*(,.*)?$/i
+const VARY_COOKIE = /^(.*,)?[ \t]*cookie[ \t]*(,.*)?$/i
+
+const cacheSafe = (headers) =>
+  NO_STORE.test(headers.get('Cache-Control') || '') && VARY_COOKIE.test(headers.get('Vary') || '')
 
 export const READ_TIMEOUT_MS = 10000
 // How long a command may stay unanswered before the request is aborted and the
@@ -93,7 +98,7 @@ export function createSessionApi({
       })
 
       // A refused answer is not read at all: no body, status or header of it.
-      if (!NO_STORE.test(response.headers.get('Cache-Control') || '')) return null
+      if (!cacheSafe(response.headers)) return null
 
       let data
 
