@@ -64,8 +64,10 @@ one user (IC-EP05-073). The screens:
 | 403 `CONTEXT_ACCESS_DENIED` with the session's binding | Access is restricted |
 | Anything else, or no answer in 10 s | The workspace could not be loaded; try again |
 
-`GET /auth/context/` is **not built in `apps/api` yet**, so against the real Backend every sign-in
-ends on the last screen. The other screens were checked only against the contract's examples.
+Every answer of the five `/auth/` routes must carry `Cache-Control` with `no-store` and `Vary` with
+`Cookie`, errors included. `src/services/sessionApi.js` does not read an answer without them: the
+workspace closes, and nothing that was on the screen stays. A proxy in front of the Backend must pass
+both headers through.
 
 No dashboard page is rendered, on purpose: they still hold mock data, including the local Document
 Agent and review screens. Open one only when it reads real data that its own API authorizes.
