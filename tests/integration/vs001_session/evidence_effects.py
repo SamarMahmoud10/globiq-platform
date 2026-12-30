@@ -251,6 +251,7 @@ class EvidenceEffects(TradeEffects):
         [row] = self.evidence_of("case.create")
         changes = {
             "effect": f"UPDATE identity_authorizationevidence SET effect_id='{uuid4()}'",
+            "another operation": "UPDATE identity_auditdecisionrecord SET operation='request_demo_comparison'",
             "company of the receipt": f"UPDATE identity_auditdecisionrecord SET organization_id='{uuid4()}'",
             "receipt": f"UPDATE identity_committedintent SET effect_id='{uuid4()}'",
             "membership revision": "UPDATE identity_authorizationevidence SET membership_revision=9",
@@ -273,7 +274,7 @@ class EvidenceEffects(TradeEffects):
                     answer = self.verify(row["id"])
                 after = self.facts()
                 columns = {"identity_authorizationevidence": "effect_id membership_revision authorized_at",
-                           "identity_auditdecisionrecord": "organization_id", "identity_committedintent": "effect_id",
+                           "identity_auditdecisionrecord": "organization_id operation", "identity_committedintent": "effect_id",
                            "identity_rightsversion": "resource_id purpose effective_until",
                            "identity_membershipversion": "status", "identity_policyversion": "owner_operation"}[table]
                 pk = "audit_id" if table == "identity_committedintent" else "id"

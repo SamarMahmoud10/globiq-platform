@@ -136,6 +136,7 @@ class ContractTables(SimpleTestCase):
         for action, *terms in kept:
             self.assertEqual((*terms, terms[1] == "OPERATIONAL_ROLE"), evidence.policy_terms(action), action)
             self.assertTrue(registry.audit_required(action, terms[0]), action)
+        self.assertEqual(set(evidence.AUDIT_OPERATIONS), set(evidence.EFFECTS))
         required = {action for action in OBLIGATIONS if registry.audit_required(action, OBLIGATIONS[action].operation)}
         self.assertEqual(required - {action for action, *_ in kept}, {"review.hold.resolve"})  # The product has no such command.
         self.assertEqual({action for action, *_ in kept} - set(evidence.EFFECTS),

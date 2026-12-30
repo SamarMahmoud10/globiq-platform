@@ -26,6 +26,19 @@ from .models import CommittedIntent
 logger = logging.getLogger(__name__)
 PURPOSE = "AUTHORIZATION_EVIDENCE_VERIFICATION"
 INVITE = "membership.invite"
+# Exact audit intent names. The same effect table can serve different owner operations.
+AUDIT_OPERATIONS = {
+    "case.create": ("create_trade_case",),
+    "document.upload": ("initiate_document_upload",),
+    "document.version.commit": ("commit_document_version",),
+    "provenance.amendment.submit": ("submit_provenance_claim",),
+    "extraction.request": ("request_extraction", "request_queued_extraction"),
+    "correction.propose": ("propose_field_correction",),
+    "review.field.decide": ("confirm_field_review",),
+    "review.link.confirm": ("confirm_version_scope_link",),
+    "comparison.request": ("request_demo_comparison",),
+    "comparison.recheck": ("request_explicit_recheck",),
+}
 # The row that is the effect of each operation with a receipt.
 EFFECTS = {
     "case.create": "TradeCase", "document.upload": "UploadIntent", "document.version.commit": "DocumentVersion",
@@ -142,6 +155,8 @@ def record_receipt(request, action, owner_operation, receipt, right):
     if type(receipt) is not CommittedIntent or type(right) is not Right:
         raise AuthorityUnavailable("A receipt and a right are required")
     audit = receipt.audit
+    if audit.operation not in AUDIT_OPERATIONS.get(action, ()) or receipt.actor_id != audit.actor_id:
+        raise AuthorityUnavailable("The receipt is not for this owner operation")
     operation = OwnerOperation(request, action, CHANGE)
     evidence = _record(
         operation, owner_operation, right, correlation_id=audit.correlation_id, audit=audit,
@@ -243,6 +258,8 @@ def _receipt_matches(row):
     if len(receipts) != 1 or row.action not in EFFECTS:
         return False
     audit = receipts[0].audit
+    if audit.operation not in AUDIT_OPERATIONS.get(row.action, ()):
+        return False
     return (
         (audit.actor_id, audit.organization_id, audit.membership_id, audit.membership_revision, audit.correlation_id,
          audit.resource_id, audit.resource_revision, audit.before_revision, audit.after_revision, audit.decision,
