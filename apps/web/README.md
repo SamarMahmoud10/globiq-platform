@@ -7,7 +7,9 @@ React 18 + Vite 5 + react-router 6, plain CSS.
     npm install
     npm run dev      # http://localhost:5173
     npm run build
-    npm test         # session client tests (node:test, no extra packages)
+    npm test         # every tests/**/*.test.mjs (node:test, no extra packages)
+
+Node 22 (see `.nvmrc`).
 
 Splash plays once per tab. Add `?splash=1` to replay it.
 
