@@ -6,6 +6,7 @@ from django.db import DatabaseError, connection, transaction
 from django.http import HttpRequest
 from django.utils import timezone
 
+from ....platform.identity.membership.errors import AuthorityUnavailable, private_lookup
 from ....platform.audit.intents import Intent, IntentConflict, canonical_digest, positive_revision
 from ....platform.audit.models import CommittedIntent
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
@@ -133,17 +134,20 @@ def get_finding(request, *, finding_id, expected_revision):
     try:
         with transaction.atomic(durable=True):
             reader = OwnerOperation(request, "finding.detail.read", READ).qualify()
-            finding = Finding.objects.select_related("run").filter(
-                pk=finding_id, revision=expected_revision, run__organization_id=reader.organization_id,
-            ).first()
-            if finding is None:
-                raise Denied
-            grant = _qualify(request, finding.run_id, finding.run.revision, authority.DISCLOSE)
-            _committed_finding(finding, grant.scope)
-            # A distinct grant identifier prevents re-labelling creation authority as disclosure.
-            if grant.reference == finding.grant_ref:
-                raise Denied
+            with private_lookup():
+                finding = Finding.objects.select_related("run").filter(
+                    pk=finding_id, revision=expected_revision, run__organization_id=reader.organization_id,
+                ).first()
+                if finding is None:
+                    raise Denied
+                grant = _qualify(request, finding.run_id, finding.run.revision, authority.DISCLOSE)
+                _committed_finding(finding, grant.scope)
+                # A distinct grant identifier prevents re-labelling creation authority as disclosure.
+                if grant.reference == finding.grant_ref:
+                    raise Denied
             return {"finding_id": finding.pk, "revision": finding.revision,
                     "field": finding.field, "disposition": finding.disposition}
+    except AuthorityUnavailable:
+        raise
     except DatabaseError:
         raise Unavailable("Finding transaction unavailable") from None

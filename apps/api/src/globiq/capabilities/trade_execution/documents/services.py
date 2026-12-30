@@ -11,6 +11,7 @@ from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_authority as rights
 from ....platform.authorization.enforcement import LINKED_CHANGE
+from ....platform.identity.membership.errors import private_lookup
 from ....platform.identity.membership.models import Role
 from ....platform.identity.membership.services import Denied, actor_now
 from ..cases.models import TradeCase
@@ -28,7 +29,8 @@ def _context(request, case_id):
 
 
 def _case(member, case_id):
-    case = TradeCase.objects.filter(pk=case_id, organization_id=member.organization_id).first()
+    with private_lookup():
+        case = TradeCase.objects.filter(pk=case_id, organization_id=member.organization_id).first()
     if case is None:
         raise Denied
     return case
@@ -47,12 +49,14 @@ def _qualify(request, member, case, fixture_id, *, commit):
 def _target(case, document_id, expected_version, family, fixture_id):
     if document_id is None:
         return None
-    document = Document.objects.filter(
-        pk=document_id, organization_id=case.organization_id, case_id=case.pk, family=family,
-    ).first()
+    with private_lookup():
+        document = Document.objects.filter(
+            pk=document_id, organization_id=case.organization_id, case_id=case.pk, family=family,
+        ).first()
     if document is None:
         raise Denied
-    latest = DocumentVersion.objects.filter(document=document).order_by("-number").first()
+    with private_lookup():
+        latest = DocumentVersion.objects.filter(document=document).order_by("-number").first()
     if latest is None or latest.number != expected_version:
         raise IntentConflict("Stale document")
     # The exact current predecessor must be the approved synthetic predecessor.
@@ -118,7 +122,8 @@ def initiate(request, *, case_id, key, fixture_id, family, document_id, expected
         case_grant, decisions = _qualify(request, member, case, fixture_id, commit=False)
         if prior is not None:
             locked_receipt(intent)
-            upload = UploadIntent.objects.filter(pk=upload_id, case_id=case.pk, organization_id=case.organization_id).first()
+            with private_lookup():
+                upload = UploadIntent.objects.filter(pk=upload_id, case_id=case.pk, organization_id=case.organization_id).first()
             if upload is None or prior.effect_id != upload_id:
                 raise Denied
             _check_snapshot(upload, member, case, case_grant, decisions)

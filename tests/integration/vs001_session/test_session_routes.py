@@ -560,10 +560,11 @@ class NoRefusalWritesACookie(SessionRouteCase):
             self.assertEqual(response.json()["error"]["code"], "CSRF_REJECTED")
             self.assertFalse(response.cookies)
 
-    def test_membership_answers_are_unchanged(self):
+    def test_membership_session_required(self):
         response = self.http.post("/membership/organizations/", "{}", content_type="application/json", secure=True)
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(set(response.json()), {"detail"})
+        self.assertEqual(response.json(), {"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Please sign in again."}})
+        self.assertEqual(response["WWW-Authenticate"], "Session")
         self.assertBoundary(response)
         self.assertBoundary(self.http.get("/api/v1/trade-cases", secure=True))
 

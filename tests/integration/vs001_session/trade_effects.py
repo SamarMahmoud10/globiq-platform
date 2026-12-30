@@ -22,7 +22,9 @@ from membership_effects import Workspace
 
 ROOT = Path(__file__).resolve().parents[3]
 API = "/api/v1/"
-HIDDEN_CASE, HIDDEN_DOCUMENT = {"detail": "Case unavailable."}, {"detail": "Document intake unavailable."}
+HIDDEN_CASE = HIDDEN_DOCUMENT = {"error": {"code": "RESOURCE_NOT_AVAILABLE", "message": "This item is not available."}}
+OUTAGE = {"error": {"code": "AUTHORIZATION_UNAVAILABLE", "message": "Service unavailable."}}
+ENDED = {"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Please sign in again."}}
 SETTINGS = {
     "SYNTHETIC_ORG_BOOTSTRAP": True, "CASE_AUTHORITY_KEY": secrets.token_urlsafe(48),
     "DOCUMENT_AUTHORITY_KEY": secrets.token_urlsafe(48),
@@ -165,8 +167,20 @@ class TradeEffects(Workspace):
                 with self.subTest(end=end, operation=name):
                     [reply] = self.contend(lambda: self.org_lock(self.org), run,
                                            meanwhile=lambda: self.sql(statement, ended))
-                    self.assertRefused(reply, HIDDEN_CASE if name in ("create", "open") else HIDDEN_DOCUMENT, before)
+                    if end == "session":
+                        self.assertRefused(reply, ENDED, before, 401)
+                    else:
+                        self.assertRefused(reply, HIDDEN_CASE, before)
                     self.sql(statement, restored)
+
+    def test_target_lookup_failure_has_the_missing_response(self):
+        case, _ = self.opened()
+        before = self.facts()
+        from django.db import OperationalError
+        from globiq.capabilities.trade_execution.cases.services import TradeCase
+        with mock.patch.object(TradeCase.objects, "filter", side_effect=OperationalError("private lookup")):
+            self.assertRefused(self.worker.get(f"{API}trade-cases/{case}", secure=True), HIDDEN_CASE, before)
+            self.assertRefused(self.upload(case), HIDDEN_DOCUMENT, before)
 
     def test_an_unreadable_authority_is_an_outage(self):
         case, _ = self.opened()
@@ -174,7 +188,7 @@ class TradeEffects(Workspace):
         self.sql("ALTER TABLE identity_admingrant RENAME TO hidden_grant")
         try:
             self.assertRefused(self.worker.get(f"{API}trade-cases/{case}", secure=True),
-                               {"detail": "Case operation unavailable."}, before, 503)
-            self.assertRefused(self.upload(case), HIDDEN_DOCUMENT, before, 503)
+                               OUTAGE, before, 503)
+            self.assertRefused(self.upload(case), OUTAGE, before, 503)
         finally:
             self.sql("ALTER TABLE hidden_grant RENAME TO identity_admingrant")

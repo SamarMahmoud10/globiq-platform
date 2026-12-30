@@ -14,6 +14,7 @@ from .. import tenancy
 from ..clock import database_now
 from ..models import AccountSecurity
 from ..services import resolve, session_digest
+from .errors import private_lookup
 from .errors import AuthorityUnavailable, Conflict, Denied, SessionEnded  # noqa: F401 - owners import them here
 from .models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent,
@@ -46,7 +47,9 @@ def users_locked(*ids):
 
 def actor_now(request, expected):
     current = resolve(request)
-    if current is None or current[1].user_id != expected:
+    if current is None:
+        raise SessionEnded
+    if current[1].user_id != expected:
         raise Denied
 
 
@@ -275,16 +278,18 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         raise Denied
     context = admin_command(request, name)
     admin_now(context, actor_id, org_id)  # Before any fact of the target is read.
-    target_user = Membership.objects.filter(pk=member_id, organization_id=org_id).values_list(
-        "user_id", flat=True,
-    ).first()
+    with private_lookup():
+        target_user = Membership.objects.filter(pk=member_id, organization_id=org_id).values_list(
+            "user_id", flat=True,
+        ).first()
     if target_user is None or target_user == actor_id:
         raise Denied
     users = users_locked(actor_id, target_user)
     org = locked_org(org_id)
-    member = Membership.objects.select_for_update().filter(
-        pk=member_id, organization=org, user_id=target_user,
-    ).first()
+    with private_lookup():
+        member = Membership.objects.select_for_update().filter(
+            pk=member_id, organization=org, user_id=target_user,
+        ).first()
     actor = admin_now(context, actor_id, org_id)
     if member is None or AdminGrant.objects.filter(membership=member, revoked_at__isnull=True).exists():
         # Every active admin-holder uses a separate secure path, including the

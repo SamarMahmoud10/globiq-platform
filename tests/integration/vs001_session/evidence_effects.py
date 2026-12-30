@@ -345,7 +345,7 @@ class EvidenceEffects(TradeEffects):
         self.sql("DELETE FROM identity_refusalsignal")
         foreign = self.neighbour.get(f"{API}trade-cases/{case}", secure=True)
         self.assertEqual((foreign.status_code, foreign.json()), (404, HIDDEN_CASE))
-        self.assertIn(Client().get(API + "trade-cases", secure=True).status_code, (401, 403, 404))
+        self.assertEqual(Client().get(API + "trade-cases", secure=True).status_code, 401)
         [known, unknown] = self.rows("refusalsignal", "true ORDER BY recorded_at")
         self.assertEqual((known["category"], known["outcome"], known["user_id"], str(known["organization_id"])),
                          ("AUTHORIZATION", "DENY", self.b, self.other_org))

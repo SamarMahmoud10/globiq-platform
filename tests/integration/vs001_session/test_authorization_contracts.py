@@ -511,11 +511,11 @@ class ProtectedAnswers(SimpleTestCase):
             self.assertNotIn(secret.encode(), reply.content)
             if hasattr(logs, "output"):
                 self.assertNotIn(secret, "".join(logs.output))
-        self.assertEqual(answers[Denied], (404, b'{"detail":"Case unavailable."}'))
-        self.assertEqual(answers[SessionEnded], answers[Denied])
+        self.assertEqual(answers[Denied], (404, b'{"error":{"code":"RESOURCE_NOT_AVAILABLE","message":"This item is not available."}}'))
+        self.assertEqual(answers[SessionEnded], (401, b'{"error":{"code":"AUTHENTICATION_REQUIRED","message":"Please sign in again."}}'))
         self.assertEqual(answers[OperationalError], (503, b'{"detail":"Case operation unavailable."}'))
-        self.assertEqual(answers[AuthorityUnavailable], answers[OperationalError])
-        self.assertEqual(answers[KeyError], (500, b'{"detail":"Something went wrong."}'))
+        self.assertEqual(answers[AuthorityUnavailable], (503, b'{"error":{"code":"AUTHORIZATION_UNAVAILABLE","message":"Service unavailable."}}'))
+        self.assertEqual(answers[KeyError], (500, b'{"error":{"code":"INTERNAL_ERROR","message":"Something went wrong."}}'))
         self.assertEqual(answers[RuntimeError], answers[KeyError])
 
 

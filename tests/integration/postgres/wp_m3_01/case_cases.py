@@ -112,7 +112,7 @@ class CaseCases(unittest.TestCase):
 
     def assert_session_denied(self, response):
         self.assertEqual((response.status_code, response["WWW-Authenticate"]), (401, "Session"))
-        self.assertEqual(set(response.json()), {"detail"})
+        self.assertEqual(response.json(), {"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Please sign in again."}})
 
     def new_case(self, actor="actor", title=TITLES[0]):
         client = self.user if actor == "actor" else self.login(actor)

@@ -1,8 +1,4 @@
-"""The answers of the protected owner routes, in one place.
-
-The status comes from IC-EP04-071. The body of these older routes is still {"detail": ...}: the common
-error body waits for the owner's decision on note N-1, and changes here only.
-"""
+"""IC-EP04-071 refusals precede qualified owner errors."""
 import logging
 
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
@@ -35,7 +31,14 @@ class OwnerView(APIView):
 
     def handle_exception(self, exc):
         """The answer first. Then the signal, which cannot change it: every transaction has ended here."""
-        response = self.declared(exc)
+        if isinstance(exc, (SessionEnded, NotAuthenticated)):
+            response = Response(denial.SESSION_REQUIRED.body, status=401, headers={"WWW-Authenticate": "Session"})
+        elif isinstance(exc, (Denied, Http404)):
+            response = Response(denial.HIDDEN_RESOURCE.body, status=404)
+        elif isinstance(exc, AuthorityUnavailable):
+            response = Response(denial.SAFE_OUTAGE.body, status=503)
+        else:
+            response = self.declared(exc)
         for kinds, category in REFUSED:
             if isinstance(exc, kinds):
                 refusals.signal(self.request._request, category)
@@ -47,4 +50,4 @@ class OwnerView(APIView):
             return super().handle_exception(exc)  # The framework's own answer.
         # The type only: a message could carry protected content.
         logger.error("Undeclared failure of a protected route: %s", type(exc).__name__)
-        return answer(denial.UNCLASSIFIED_FAILURE, denial.UNCLASSIFIED_FAILURE.message)
+        return Response(denial.UNCLASSIFIED_FAILURE.body, status=500)

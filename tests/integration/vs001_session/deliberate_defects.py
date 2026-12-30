@@ -46,7 +46,7 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         (COMMANDS, '            org = locked_org(candidate["organization_id"])\n',
          '            check_session()\n            org = locked_org(candidate["organization_id"])\n'),
         (COMMANDS, "now = qualified()", "now = database_now()"),
-        (COMMANDS, "    org = locked_org(org_id)\n    member = ", f"    {ADMIN}    org = locked_org(org_id)\n    member = "),
+        (COMMANDS, "    org = locked_org(org_id)\n    with private_lookup():\n        member = ", f"    {ADMIN}    org = locked_org(org_id)\n    with private_lookup():\n        member = "),
         (COMMANDS, f"    ).first()\n    actor = {ADMIN}", "    ).first()\n    actor = context.actor\n"),
     ], [EXPIRY]),
     "transaction clock for sessions": ([(CLOCK, 'template = "clock_timestamp()"', 'template = "CURRENT_TIMESTAMP"')],

@@ -15,6 +15,7 @@ from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority
 from ....platform.authorization.enforcement import CHANGE, READ, OwnerOperation
+from ....platform.identity.membership.errors import private_lookup
 from ....platform.identity.membership.models import Role
 from ....platform.identity.membership.services import Denied, actor_now, locked_org, users_locked
 from .models import TradeCase
@@ -102,7 +103,8 @@ def create(request, key, title, *, reconcile_only=False):
 def detail(request, case_id):
     with transaction.atomic(durable=True):
         member = locked_member(request, (Role.CONTRIBUTOR, Role.REVIEWER), "case.open", READ)
-        case = _cases(member).filter(pk=case_id).first()
+        with private_lookup():
+            case = _cases(member).filter(pk=case_id).first()
         if case is None:
             raise Denied
         actor_now(request, member.user_id)

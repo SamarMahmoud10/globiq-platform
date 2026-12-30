@@ -1,4 +1,6 @@
 """How an owner refuses. A leaf module: the authorization package raises these too."""
+from contextlib import contextmanager
+
 from django.db import DatabaseError
 
 
@@ -19,3 +21,12 @@ class AuthorityUnavailable(DatabaseError):
 
     A database error, so that every owner answers it with its own outage and rolls back.
     """
+
+
+@contextmanager
+def private_lookup():
+    """Only around selector-dependent reads, never the effect, receipt, audit or commit."""
+    try:
+        yield
+    except DatabaseError:
+        raise Denied from None

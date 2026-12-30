@@ -6,6 +6,7 @@ from uuid import UUID
 from django.db import DatabaseError, connection, transaction
 from django.http import HttpRequest
 
+from ....platform.identity.membership.errors import AuthorityUnavailable
 from ....platform.audit.intents import positive_revision
 from ....platform.audit.services import Unavailable
 from ....platform.authorization import comparison_projection_authority as authority, link_authority
@@ -66,6 +67,8 @@ def _read(request, *, run_id, expected_revision, action):
                 raise Denied
             result = (recipient_dtos.detail(run) if action == authority.DETAIL
                       else recipient_dtos.lifecycle_summary())
+    except AuthorityUnavailable:
+        raise
     except (DatabaseError, Unavailable):
         raise Denied from None
     # Access metadata carries only the fixed operation. The DTO and authorization

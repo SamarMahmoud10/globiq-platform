@@ -214,9 +214,12 @@ class EffectTime(Workspace):
 
     def assertNothing(self, reply, before, status=401):
         self.assertEqual(reply.status_code, status)
-        self.assertEqual(set(reply.json()), {"detail"})
+        if status == 404:
+            self.assertEqual(reply.json(), {"error": {"code": "RESOURCE_NOT_AVAILABLE", "message": "This item is not available."}})
+        if status in (409, 503):
+            self.assertEqual(set(reply.json()), {"detail"})
         if status == 401:
-            self.assertEqual(reply.json(), {"detail": "Authentication credentials were not provided."})
+            self.assertEqual(reply.json(), {"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Please sign in again."}})
             self.assertEqual(reply["WWW-Authenticate"], "Session")
         self.assertFalse(reply.cookies)
         self.assertEqual(self.facts(), before)

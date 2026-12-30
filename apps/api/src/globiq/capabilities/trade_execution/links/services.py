@@ -9,6 +9,7 @@ from django.db import DatabaseError, connection, transaction
 from django.http import HttpRequest
 from django.utils import timezone
 
+from ....platform.identity.membership.errors import AuthorityUnavailable, private_lookup
 from ....platform.audit.intents import Intent, IntentConflict
 from ....platform.audit.models import CommittedIntent
 from ....platform.audit.evidence import Right, record_receipt
@@ -267,11 +268,14 @@ def read(request, pair, *, mapping_ref=rights.MAPPING, pair_ref=None):
     try:
         with transaction.atomic(durable=True):
             member, coverage, _ = _qualified(request, pair, "LINK_READ", profile=profile)
-            link = _lookup(member, pair, coverage, profile=profile).first()
-            if link is None or not CommittedIntent.objects.filter(effect_id=link.pk,
-                    audit__operation=rights.OPERATION, audit__organization_id=member.organization_id,
-                    audit__resource_id=pair.invoice_version, audit__decision="APPLIED").exists():
-                raise Denied
+            with private_lookup():
+                link = _lookup(member, pair, coverage, profile=profile).first()
+                if link is None or not CommittedIntent.objects.filter(effect_id=link.pk,
+                        audit__operation=rights.OPERATION, audit__organization_id=member.organization_id,
+                        audit__resource_id=pair.invoice_version, audit__decision="APPLIED").exists():
+                    raise Denied
             return {"reference": link.pk, "revision": link.revision, "disposition": "QUALIFIED"}
+    except AuthorityUnavailable:
+        raise
     except DatabaseError:
         raise Unavailable("Link read unavailable") from None

@@ -10,6 +10,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
+from ....platform.identity.membership.errors import AuthorityUnavailable, private_lookup
 from ....platform.audit.intents import Intent, IntentConflict, canonical_digest, positive_revision
 from ....platform.audit.models import CommittedIntent
 from ....platform.audit.evidence import Right, record_receipt
@@ -60,9 +61,12 @@ def _scope(request, case_id, document_id, version_id, action=None, paths=()):
                 if cursor.fetchone()[0] != "read committed":
                     raise Unavailable("Read committed provenance transaction required")
             member = locked_member(request, rights.ROLES, action, paths)
-            version = rights.exact_version(organization_id=member.organization_id, case_id=case_id,
-                                           document_id=document_id, version_id=version_id)
+            with private_lookup():
+                version = rights.exact_version(organization_id=member.organization_id, case_id=case_id,
+                                               document_id=document_id, version_id=version_id)
             yield member, version
+    except AuthorityUnavailable:
+        raise
     except DatabaseError:
         raise Unavailable("Provenance transaction could not be verified") from None
 

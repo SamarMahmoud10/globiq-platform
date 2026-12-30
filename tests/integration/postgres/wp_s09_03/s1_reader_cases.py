@@ -24,7 +24,7 @@ from globiq.platform.identity.membership.models import Membership
 from globiq.platform.identity.services import resolve, session_digest
 
 
-NEUTRAL = b'{"detail":"Review information unavailable."}'
+NEUTRAL = b'{"error":{"code":"RESOURCE_NOT_AVAILABLE","message":"This item is not available."}}'
 
 
 class S1ReaderApiCases(LinkCases):
