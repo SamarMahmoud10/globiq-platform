@@ -13,6 +13,7 @@ ALLOWED_HOSTS = [host for host in os.environ.get("GLOBIQ_ALLOWED_HOSTS", "").spl
 ROOT_URLCONF = "globiq.config.urls"
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# An environment that binds PostgreSQL passes its settings through `config.database.pooled`.
 DATABASES = {"default": {"ENGINE": "django.db.backends.dummy"}}
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",

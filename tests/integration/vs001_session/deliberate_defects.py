@@ -108,6 +108,15 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
         (ISOLATION, 'migrations.RunSQL(ISSUER, "ALTER TABLE identity_invitation DROP CONSTRAINT invitation_issuer_scope;")',
          "migrations.RunSQL('SELECT 1', '')")],
         ["test_an_issuer_of_another_company_is_refused_for_everyone"]),
+    "a proof that outlives its transaction in the pool": ([
+        (ISOLATION, "OR part[5] IS DISTINCT FROM pg_current_xact_id_if_assigned()::text", "OR false"),
+        (TENANCY, "(SELECT set_config(%s, %s, true))", "(SELECT set_config(%s, %s, false))")],
+        ["test_the_next_borrower_of_the_same_connection_finds_no_company"]),
+    "an earlier proof replayed in the pool": ([
+        (ISOLATION, "OR part[5] IS DISTINCT FROM pg_current_xact_id_if_assigned()::text", "OR false")],
+        ["test_a_proof_of_the_last_borrower_opens_nothing"]),
+    "pool without a health check": ([("../config/database.py", '"CONN_HEALTH_CHECKS": True', '"CONN_HEALTH_CHECKS": False')],
+                                    ["test_a_connection_that_the_server_ended_is_replaced"]),
     # One defect for each place where a known object could answer an outage and a missing one a 404.
     "outage of an existing case reported": ([
         (CASES, "        with private_lookup():  # Until the case is disclosed,", "        if True:  #")], OUTAGE),

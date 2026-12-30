@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from importlib import import_module
 from itertools import product
 import logging
+import re
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -27,6 +28,7 @@ from django.test import RequestFactory, SimpleTestCase, override_settings  # noq
 from django.urls import get_resolver  # noqa: E402
 
 from globiq.capabilities.trade_execution.cases import views as case_views  # noqa: E402
+from globiq.config.database import POOL, pooled  # noqa: E402
 from globiq.platform.audit import evidence, refusals  # noqa: E402
 from globiq.platform.audit.evidence_models import AuthorizationEvidence, RefusalSignal  # noqa: E402
 from globiq.platform.authorization import denial, enforcement, registry  # noqa: E402
@@ -484,6 +486,25 @@ class OneRun(SimpleTestCase):
             "comparison.recheck": {"recheck"}, "comparison.detail.read": {"projection_queries"},
             "comparison.lifecycle.read": {"projection_queries"}, "finding.detail.read": {"findings"},
         })
+
+
+class PooledConnections(SimpleTestCase):
+    def test_the_product_keeps_nothing_in_a_database_session(self):
+        """The next borrower of a pooled connection would find it. Only a transaction may hold a setting or a lock."""
+        session = re.compile(r"^\s*(SET|RESET|LISTEN|PREPARE)\b(?! LOCAL\b)|\bSET (SESSION|ROLE)\b"
+                             r"|\bpg_(try_)?advisory_lock|\bWITH HOLD\b|\bCREATE TEMP")
+        found = []
+        for file in (REPO / "apps/api/src/globiq").rglob("*.py"):
+            if file.parent.name != "migrations":
+                found += [(file.name, node.value) for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+                          if isinstance(node, ast.Constant) and isinstance(node.value, str) and session.search(node.value)]
+        self.assertEqual(found, [])
+
+    def test_the_pool_keeps_the_settings_of_the_environment(self):
+        given = {"ENGINE": "django.db.backends.postgresql", "NAME": "x", "OPTIONS": {"sslmode": "verify-full"}}
+        self.assertEqual(pooled(given), {**given, "CONN_MAX_AGE": 0, "CONN_HEALTH_CHECKS": True,
+                                         "OPTIONS": {"sslmode": "verify-full", "pool": POOL}})
+        self.assertEqual(given["OPTIONS"], {"sslmode": "verify-full"})
 
 
 class SafeDenial(SimpleTestCase):

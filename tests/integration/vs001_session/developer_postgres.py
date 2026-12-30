@@ -198,7 +198,7 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 65
+EXERCISES = 71
 RUNTIME, SCHEMA_OWNER = "globiq_local_runtime", "globiq_local_schema_owner"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
 PROTECTED_GRANTS = f"""
@@ -319,6 +319,7 @@ def membership_suite():
 
     connections.settings["custody"] = {**host, "OPTIONS": {}}
     connection.close()
+    connection.close_pool()  # Its connections belong to the administrator. The exercises choose their own.
     # A real login, as hosted. After a switch of roles inside the administrator's session, a way back would remain.
     connection.settings_dict.update(USER=RUNTIME, PASSWORD=runtime_secret,
                                     OPTIONS={"options": "-c statement_timeout=8000"})
@@ -330,7 +331,7 @@ def membership_suite():
         suite = unittest.TestSuite()
         for exercise in (membership_effects.EffectTime, membership_effects.ContextAnswers, trade_effects.TradeEffects,
                          evidence_effects.EvidenceEffects, isolation_effects.TenantEffects,
-                         isolation_effects.IsolationEffects):
+                         isolation_effects.PooledEffects, isolation_effects.IsolationEffects):
             suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(
                 type(exercise.__name__, (Local, exercise, unittest.TestCase), {})))
         with override_settings(ALLOWED_HOSTS=["testserver"], ORGANIZATION_CONTEXT_POLICY=None):

@@ -1,8 +1,8 @@
 """Tenant isolation on a real PostgreSQL: RLS-01 to RLS-08 of IC-EP04-065 (VS-001 GO 2).
 
-Not a runner. developer_postgres.py hosts both classes: a developer check of one machine, not product evidence.
+Not a runner. developer_postgres.py hosts these classes: a developer check of one machine, not product evidence.
 There the application's connection is a real login without any attribute, and a restricted role owns the tables.
-wp_m2_03 hosts TenantEffects in hosted CI. IsolationEffects needs an administrator's connection and the trade
+wp_m2_03 hosts TenantEffects and PooledEffects in hosted CI. IsolationEffects needs an administrator's connection and the trade
 exercises, so it runs with developer_postgres.py only.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +22,7 @@ from django.test import override_settings
 import psycopg
 from psycopg import sql
 
+from globiq.config.database import POOL, pooled
 from globiq.platform.authorization import case_authority, extraction_worker_authority as workers, trusted_context
 from globiq.platform.identity import tenancy
 from globiq.platform.identity.membership.errors import AuthorityUnavailable, Denied
@@ -74,8 +75,8 @@ class Looks:
             connections.close_all()
 
 
-class TenantEffects(Looks, Workspace):
-    """Two companies, through the membership commands only."""
+class TwoCompanies(Looks, Workspace):
+    """Made through the membership commands only."""
 
     def setUp(self):
         super().setUp()
@@ -83,10 +84,6 @@ class TenantEffects(Looks, Workspace):
         self.org, self.other_org = self.company(self.admin), self.company(self.neighbour, "fictional-b")
         self.member_id = self.join(self.admin, self.org, self.worker, self.member, "CONTRIBUTOR")
         self.ticket(self.neighbour, self.other_org, self.a)
-        for org in (self.org, self.other_org):
-            columns, values = self.rows_for(org, "seed")["identity_rightsversion"]
-            self.sql(f"INSERT INTO identity_rightsversion ({columns}) VALUES ({', '.join(['%s'] * len(values))})", *values)
-        self.owned = {table: self.count(table) for table in RLS}
 
     @staticmethod
     def place(table):
@@ -96,6 +93,15 @@ class TenantEffects(Looks, Workspace):
     def count(self, table):
         return {org: self.one(f"SELECT count(*) FROM {table} WHERE {self.place(table)} = %s", org)
                 for org in (self.org, self.other_org)}
+
+
+class TenantEffects(TwoCompanies):
+    def setUp(self):
+        super().setUp()
+        for org in (self.org, self.other_org):
+            columns, values = self.rows_for(org, "seed")["identity_rightsversion"]
+            self.sql(f"INSERT INTO identity_rightsversion ({columns}) VALUES ({', '.join(['%s'] * len(values))})", *values)
+        self.owned = {table: self.count(table) for table in RLS}
 
     @contextmanager
     def readable(self, tables=RLS):
@@ -519,6 +525,197 @@ class TenantEffects(Looks, Workspace):
         self.assertEqual(caught.exception.diag.constraint_name, "invitation_issuer_scope")
 
     # The worker path of WP-M5-02: its guards stay, and its company is its own only.
+
+
+class PooledEffects(TwoCompanies):
+    """RLS-06 on Django's native pool, with the settings of the product. Each borrower is another thread."""
+
+    COMPANIES = "SELECT id::text FROM identity_organization"
+
+    def setUp(self):
+        super().setUp()
+        connection.close()
+        kept = {**connection.settings_dict}
+        connection.settings_dict.update(pooled(connection.settings_dict))
+
+        def restore():
+            connection.close()
+            connection.close_pool()
+            connection.settings_dict.clear()
+            connection.settings_dict.update(kept)
+
+        self.addCleanup(restore)
+
+    def limit(self, **options):
+        """A smaller pool. The other settings stay those of the product."""
+        connection.close()
+        connection.close_pool()
+        connection.settings_dict["OPTIONS"]["pool"].update(options)
+
+    def borrow(self, work, *args):
+        """Run `work` as one request does: on a connection of the pool, which goes back at the end."""
+        def run():
+            try:
+                return work(*args)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(1) as thread:
+            return thread.submit(run).result()
+
+    def backend(self):
+        """The server process, after proof that this is the application's role and a pooled connection."""
+        role, session, pid = self.run_sql("SELECT current_user, session_user, pg_backend_pid()")[0]
+        self.assertEqual((role, session), (self.RUNTIME, self.RUNTIME))
+        self.assertIsNotNone(connection.connection._pool)
+        return pid
+
+    def direct(self, statement, *params):
+        """The same login outside the pool. PostgreSQL lets it cancel and end only its own backends."""
+        with psycopg.connect(**connection.get_connection_params(), autocommit=True) as other:
+            return other.execute(statement, params).fetchone()[0]
+
+    def fresh(self, org):
+        """What the next borrower finds: no company, and then only its own."""
+        pid = self.backend()
+        self.assertNothingSeen(("identity_organization", "identity_membership"))
+        self.assertIn(self.run_sql("SELECT current_setting('globiq.tenant_proof', true)")[0][0], (None, ""))
+        with transaction.atomic():
+            self.assertNothingSeen(("identity_organization", "identity_membership"))
+            tenancy.enter(org, ACTOR)
+            self.assertEqual(self.run_sql(self.COMPANIES), [(org,)])
+        return pid
+
+    def test_the_next_borrower_of_the_same_connection_finds_no_company(self):
+        def work(ending):
+            pid = self.backend()
+            if ending == "abandoned":
+                transaction.atomic().__enter__()
+                tenancy.enter(self.other_org, ACTOR)
+                self.assertEqual(self.run_sql(self.COMPANIES), [(self.other_org,)])
+                return pid  # The transaction is still open when the connection goes back.
+            with transaction.atomic():
+                tenancy.enter(self.other_org, ACTOR)
+                self.assertEqual(self.run_sql(self.COMPANIES), [(self.other_org,)])
+                if ending == "rollback":
+                    transaction.set_rollback(True)
+                elif ending == "timeout":
+                    self.run_sql("SET LOCAL statement_timeout = 50")
+                    self.run_sql("SELECT pg_sleep(5)")
+                elif ending == "cancelled":
+                    with ThreadPoolExecutor(1) as other:
+                        other.submit(self.direct, "SELECT pg_cancel_backend(%s) FROM pg_sleep(0.3)", pid)
+                        self.run_sql("SELECT pg_sleep(5)")
+            return pid
+
+        self.limit(max_size=1)
+        first = self.borrow(self.fresh, self.org)
+        for ending in ("commit", "rollback", "cancelled", "timeout", "abandoned"):
+            with self.subTest(ending=ending):
+                if ending in ("cancelled", "timeout"):
+                    with self.assertRaises(DatabaseError) as failure:
+                        self.borrow(work, ending)
+                    self.assertEqual(failure.exception.__cause__.sqlstate, "57014")
+                else:
+                    self.assertEqual(self.borrow(work, ending), first)
+                self.assertEqual(self.borrow(self.fresh, self.org), first)
+
+    def test_a_proof_of_the_last_borrower_opens_nothing(self):
+        def leave(local):
+            with transaction.atomic():
+                tenancy.enter(self.other_org, ACTOR)
+                proof = self.run_sql("SELECT current_setting('globiq.tenant_proof')")[0][0]
+                self.run_sql("SELECT set_config('globiq.tenant_proof', %s, %s)", proof, local)
+                self.assertEqual(self.run_sql(self.COMPANIES), [(self.other_org,)])
+            return self.backend(), proof
+
+        def replay(proof):
+            pid = self.backend()
+            self.assertNothingSeen()  # Also when the last borrower left it in the session.
+            for local in (True, False):
+                with transaction.atomic():
+                    self.run_sql("SELECT set_config('globiq.tenant_proof', %s, %s)", proof, local)
+                    self.assertNothingSeen()
+            with transaction.atomic():
+                tenancy.enter(self.org, ACTOR)
+                self.assertEqual(self.run_sql(self.COMPANIES), [(self.org,)])
+            return pid
+
+        self.limit(max_size=1)
+        with self.owner() as owner:
+            readable = [name for name in RLS if owner.execute(
+                "SELECT NOT has_table_privilege(%s, %s, 'SELECT')", [self.RUNTIME, name]).fetchone()[0]]
+        for table in readable:
+            self.sql(f"GRANT SELECT ON {table} TO {self.RUNTIME}")
+            self.addCleanup(self.sql, f"REVOKE SELECT ON {table} FROM {self.RUNTIME}")
+        for local in (True, False):
+            with self.subTest(local=local):
+                pid, proof = self.borrow(leave, local)
+                self.assertEqual(self.borrow(replay, proof), pid)
+
+    def test_a_connection_that_the_server_ended_is_replaced(self):
+        def ended_while_borrowed():
+            pid = self.backend()
+            with transaction.atomic():
+                tenancy.enter(self.other_org, ACTOR)
+                self.direct("SELECT pg_terminate_backend(%s, 5000)", pid)
+                self.run_sql("SELECT 1")
+
+        self.limit(max_size=1)
+        first = self.borrow(self.fresh, self.other_org)
+        self.assertTrue(self.direct("SELECT pg_terminate_backend(%s, 5000)", first))  # Idle in the pool.
+        try:
+            second = self.borrow(self.fresh, self.org)
+        except DatabaseError:
+            self.fail("A borrower received the connection that the server had ended")
+        self.assertNotEqual(second, first)
+        with self.assertRaises(DatabaseError):
+            self.borrow(ended_while_borrowed)
+        third = self.borrow(self.fresh, self.org)
+        self.assertNotIn(third, (first, second))
+        self.assertEqual(self.borrow(self.fresh, self.other_org), third)
+
+    def test_two_companies_at_once_share_two_connections(self):
+        people = (self.worker, self.org), (self.neighbour, self.other_org)
+        self.limit(max_size=2)
+
+        def request(turn):
+            client, org = people[turn % 2]
+            resolved = trusted_context.TrustedContext(client.get("/auth/session/", secure=True).wsgi_request)
+            with transaction.atomic():
+                actor = resolved.resolve(trusted_context.Phase.INITIAL, requires_qualified_person=False).actor
+                tenancy.enter(actor.organization_id, ACTOR)
+                rows = self.run_sql("SELECT DISTINCT organization_id::text FROM identity_membership")
+                pid = self.backend()
+                transaction.set_rollback(turn % 3 == 0)
+            return org, str(actor.organization_id) == org and rows == [(org,)], pid
+
+        with ThreadPoolExecutor(6) as crowd:
+            answers = list(crowd.map(lambda turn: self.borrow(request, turn), range(60)))
+        self.assertEqual([right for _, right, _ in answers], [True] * 60)
+        served = {org: {pid for company, _, pid in answers if company == org} for org in (self.org, self.other_org)}
+        self.assertLessEqual(len(served[self.org] | served[self.other_org]), 2)
+        self.assertTrue(served[self.org] & served[self.other_org])  # At least one connection served both.
+
+    def test_a_full_pool_is_an_outage_and_ends_with_the_other_request(self):
+        self.limit(max_size=1, timeout=0.3)
+
+        def session():
+            return self.worker.get("/auth/session/", secure=True).status_code
+
+        with transaction.atomic():
+            self.backend()
+            self.assertEqual(self.borrow(session), 503)
+        connection.close()
+        self.assertEqual(self.borrow(session), 200)
+
+    def test_the_pool_has_the_bounds_of_the_product(self):
+        self.backend()
+        self.assertEqual((connection.pool.min_size, connection.pool.max_size, connection.pool.timeout),
+                         (POOL["min_size"], POOL["max_size"], POOL["timeout"]))
+        self.assertEqual((connection.settings_dict["CONN_MAX_AGE"], connection.settings_dict["CONN_HEALTH_CHECKS"]),
+                         (0, True))
+        self.assertLessEqual(POOL["max_size"], 8)
 
 
 class IsolationEffects(Looks, TradeEffects):

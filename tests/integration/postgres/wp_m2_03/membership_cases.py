@@ -17,7 +17,7 @@ from globiq.platform.identity.membership import services
 from globiq.platform.identity.membership.models import (
     AdminGrant, FounderBootstrap, Invitation, Membership, MembershipEvent, Organization, Role,
 )
-from isolation_effects import TenantEffects
+from isolation_effects import PooledEffects, TenantEffects
 from membership_effects import ContextAnswers, EffectTime
 from sign_in_fixture import enrolled, enter
 from wp_m2_01 import MIGRATOR, RUNNER
@@ -408,3 +408,7 @@ class ContextCases(Hosted, ContextAnswers, unittest.TestCase):
 
 class TenantCases(Hosted, TenantEffects, unittest.TestCase):
     """RLS-01 to RLS-08 of IC-EP04-065 on the product tables."""
+
+
+class PooledCases(Hosted, PooledEffects, unittest.TestCase):
+    """RLS-06 on Django's native connection pool, as RUNNER."""

@@ -43,7 +43,7 @@ def proof(cluster):
         from django.contrib.auth import get_user_model
         from globiq.platform.identity.models import AccountSecurity
         from membership_cases import (
-            ACCOUNTS, FIXTURE_CREDENTIAL, ContextCases, EffectTimeCases, MembershipCases, TenantCases,
+            ACCOUNTS, FIXTURE_CREDENTIAL, ContextCases, EffectTimeCases, MembershipCases, PooledCases, TenantCases,
         )
 
         users = get_user_model()
@@ -91,13 +91,13 @@ def proof(cluster):
         identity_runner.verify_connection(connection, cluster, RUNNER, endpoint)
         MembershipCases.cluster = cluster
         suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                                   for case in (MembershipCases, EffectTimeCases, ContextCases, TenantCases))
+                                   for case in (MembershipCases, EffectTimeCases, ContextCases, TenantCases, PooledCases))
         outcome = unittest.TextTestRunner(verbosity=2).run(suite)
-        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 45,
+        need(outcome.wasSuccessful() and not outcome.skipped and outcome.testsRun == 51,
              "A required membership test failed, skipped or did not run")
         print(json.dumps({
             "wp": "WP-M2-03", "evidence_class": "EXECUTED_PRODUCT", "passed": outcome.testsRun,
-            "scope": "O01-O05 membership paths, S4-I01/I02/I03/I04 boundaries, VS-001 effect time, context and tenant isolation",
+            "scope": "O01-O05 membership paths, S4-I01/I02/I03/I04 boundaries, VS-001 effect time, context, tenant isolation and pooled connections",
             "document_read_review_authorization": {"implementation": "NOT_IMPLEMENTED", "tests": "NOT_RUN"},
             "full_stage11_suite": "NOT_RUN",
         }), flush=True)
@@ -120,7 +120,7 @@ def main():
     migration = API / "src/globiq/platform/identity/migrations/0002_organization_membership.py"
     print(json.dumps({
         "python": sys.version.split()[0], "django": version("Django"),
-        "drf": version("djangorestframework"), "libpq": pq.version(), "image": IMAGE,
+        "drf": version("djangorestframework"), "psycopg_pool": version("psycopg-pool"), "libpq": pq.version(), "image": IMAGE,
         "fixture_code_sha256": hashlib.sha256(Path(__file__).with_name("membership_cases.py").read_bytes()).hexdigest(),
         "exercise_code_sha256": {name: hashlib.sha256(
             (ROOT / "tests/integration/vs001_session" / name).read_bytes()).hexdigest()

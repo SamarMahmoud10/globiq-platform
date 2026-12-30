@@ -220,6 +220,9 @@ def database(port, seconds=3600):
         call_command("provision_tenant_isolation", verbosity=0, stdout=StringIO())
         yield
     finally:
+        if "django.db" in sys.modules:  # Otherwise the pool would look for the stopped server.
+            sys.modules["django.db"].connection.close()
+            sys.modules["django.db"].connection.close_pool()
         stop_database()
 
 
