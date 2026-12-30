@@ -177,6 +177,13 @@ class TenantEffects(Looks, Workspace):
         columns, values = row
         return self.run_sql(f"INSERT INTO {table} ({columns}) VALUES ({', '.join(['%s'] * len(values))})", *values)
 
+    def assertForeignEvidenceRefused(self):
+        """The policy is checked before the other columns, so a missing value would show another state."""
+        self.assertRefusedSql("INSERT INTO identity_authorizationevidence (id, organization_id) VALUES (%s, %s)",
+                              uuid4(), self.other_org)
+        self.assertRefusedSql("INSERT INTO identity_authorizationevidence (id, organization_id) VALUES (%s, %s)",
+                              uuid4(), self.org, states=("23502",))
+
     def commands(self):
         """Each command on each table, in one company, about the rows of both."""
         for table in RLS:
@@ -216,6 +223,7 @@ class TenantEffects(Looks, Workspace):
                     with transaction.atomic():
                         self.assertEqual(self.insert(table, own[table]), 1)
                         transaction.set_rollback(True)  # Its trigger also kept a version.
+            self.assertForeignEvidenceRefused()
             for table in ("identity_membership", "identity_invitation"):  # Move an own row away.
                 self.assertRefusedSql(f"UPDATE {table} SET organization_id=%s", self.other_org)
             # A new company, a second time under the same id, and a grant for a foreign membership.
@@ -242,6 +250,7 @@ class TenantEffects(Looks, Workspace):
                         if table in foreign:
                             self.assertRefusedSql(f"INSERT INTO {table} ({foreign[table][0]}) VALUES ("
                                                   f"{', '.join(['%s'] * len(foreign[table][1]))})", *foreign[table][1])
+                    self.assertForeignEvidenceRefused()
                     transaction.set_rollback(True)
         finally:
             for table in RLS:
