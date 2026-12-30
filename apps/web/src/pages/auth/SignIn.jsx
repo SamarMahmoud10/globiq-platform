@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { authSession } from '../../auth/authSession.js'
@@ -26,6 +26,22 @@ export default function SignIn() {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(false)
   const sending = useRef(false)
+  const [submits, setSubmits] = useState(0)
+
+  // Someone whose session is still good is not asked for the password again.
+  // Only the answer of this check counts, never what an earlier screen saw.
+  useEffect(() => {
+    let left = false
+
+    authSession.invalidate().then(() => {
+      if (left || sending.current || authSession.getSnapshot().status !== 'signed-in') return
+      navigate(safeDestination(state && state.from), { replace: true })
+    })
+
+    return () => {
+      left = true
+    }
+  }, [])
 
   // Message passed by the page we came from (account created, session ended ...)
   const notice = state && state.notice && t.msg[state.notice] ? t.msg[state.notice] : null
@@ -107,6 +123,7 @@ export default function SignIn() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+    setSubmits((count) => count + 1)
 
     const found = validate()
     setErrors(found)
@@ -142,7 +159,8 @@ export default function SignIn() {
           value={values.email}
           onChange={update('email')}
           error={errors.email}
-          autoComplete="email"
+          autoComplete="username"
+          autoCapitalize="none"
           inputMode="email"
         />
 
@@ -156,6 +174,7 @@ export default function SignIn() {
           error={errors.password}
           autoComplete="current-password"
           toggle
+          concealKey={submits}
         />
       </div>
 
