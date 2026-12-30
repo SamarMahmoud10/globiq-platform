@@ -61,6 +61,8 @@ SYNTHETIC_ORG_BOOTSTRAP = os.environ.get("GLOBIQ_ENV") == "ci-synthetic"
 # Optional rule, (user id) -> bool: True lets a verified session read its organization context.
 # No approved policy excludes anyone today, so there is none. An installed rule fails closed.
 ORGANIZATION_CONTEXT_POLICY = None
+# Signs the company of each transaction for the database. Empty means that nobody can work in any company.
+TENANT_PROOF_KEY = os.environ.get("GLOBIQ_TENANT_PROOF_KEY", "")
 CASE_AUTHORITY_KEY = os.environ.get("GLOBIQ_CASE_AUTHORITY_KEY", "")
 CASE_MANIFEST_PATH = os.environ.get("GLOBIQ_CASE_MANIFEST_PATH", "")
 DOCUMENT_AUTHORITY_KEY = os.environ.get("GLOBIQ_DOCUMENT_AUTHORITY_KEY", "")

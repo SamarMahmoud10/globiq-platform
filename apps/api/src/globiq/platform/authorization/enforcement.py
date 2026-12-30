@@ -1,4 +1,7 @@
 """Bind one owner operation to the trusted context, the action registry and the tenant scopes."""
+from django.db import connection
+
+from ..identity import tenancy
 from ..identity.membership.errors import AuthorityUnavailable, Denied, SessionEnded
 from ..identity.membership.models import Membership, MembershipStatus
 from . import eligibility
@@ -50,16 +53,20 @@ class OwnerOperation:
                     raise Denied
                 self._scopes[path] = answer.scope
             self.basis = decision.basis
+        if connection.in_atomic_block:
+            # The owner's queries of this transaction see this company only. A later check proves it again.
+            tenancy.enter(resolved.actor.organization_id, tenancy.Basis.ACTOR)
         self._phase, self.actor = Phase.UNDER_LOCK, resolved.actor
         return resolved.actor
 
     def member(self, roles):
         """The current membership row of the qualified actor, for the owner's own role guard."""
-        actor = self.qualify()
-        row = Membership.objects.filter(
-            pk=actor.membership_id, organization_id=actor.organization_id, user_id=actor.user_id,
-            status=MembershipStatus.ACTIVE,
-        ).first()
+        with tenancy.in_transaction():
+            actor = self.qualify()
+            row = Membership.objects.filter(
+                pk=actor.membership_id, organization_id=actor.organization_id, user_id=actor.user_id,
+                status=MembershipStatus.ACTIVE,
+            ).first()
         if row is None or row.role not in roles:
             raise Denied
         return row

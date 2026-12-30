@@ -2,6 +2,7 @@
 from datetime import timedelta
 import hashlib
 import secrets
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -9,6 +10,7 @@ from django.db import IntegrityError, connections, transaction
 
 from ...audit.evidence import record_membership
 from ...authorization import eligibility, enforcement
+from .. import tenancy
 from ..clock import database_now
 from ..models import AccountSecurity
 from ..services import resolve, session_digest
@@ -139,6 +141,7 @@ def create_organization(request, actor_id, *, name, slug):
             if enrollment is None:
                 raise Denied
             if enrollment.organization_id is not None:
+                tenancy.enter(enrollment.organization_id, tenancy.Basis.ENROLLMENT)
                 org = locked_org(enrollment.organization_id)
                 check_session()
                 active_admin(org, actor_id)
@@ -146,10 +149,13 @@ def create_organization(request, actor_id, *, name, slug):
                     raise Conflict
                 check_session()
                 return org, False
-            if Membership.objects.filter(user_id=actor_id, status=MembershipStatus.ACTIVE).exists():
+            if tenancy.has_active_membership(actor_id):
                 raise Conflict
-            org = Organization.objects.create(name=name, slug=slug)  # Waits for another use of the slug.
+            new_id = uuid4()  # The proof names the company before its first row.
+            tenancy.enter(new_id, tenancy.Basis.ENROLLMENT)
+            org = Organization.objects.create(pk=new_id, name=name, slug=slug)  # Waits for another use of the slug.
             check_session()  # The slug insert may have waited.
+            tenancy.enter(new_id, tenancy.Basis.ENROLLMENT)
             member = Membership.objects.create(organization=org, user_id=actor_id,
                                                status=MembershipStatus.ACTIVE, role=Role.CONTRIBUTOR)
             AdminGrant.objects.create(membership=member)
@@ -170,9 +176,9 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
     if actor_id == recipient_id or role not in Role.values:
         raise Denied
     context = admin_command(request, "membership.invite")
-    admin_now(context, actor_id, org_id)
     try:
         with transaction.atomic():
+            admin_now(context, actor_id, org_id)  # Before any lock or fact of the recipient.
             users = users_locked(actor_id, recipient_id)
             org = locked_org(org_id)
             issuer = admin_now(context, actor_id, org_id)
@@ -202,17 +208,21 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
 
 
 def accept(request, actor_id, *, invitation_token):
-    # Scope the lookup to the authenticated recipient. No public existence probe.
     check_session = session_guard(request, actor_id)
     key = token_digest(invitation_token)
-    candidate = Invitation.objects.filter(digest=key, recipient_id=actor_id).values(
-        "id", "organization_id", "issuer_id", "issuer__user_id",
-    ).first()
-    if candidate is None:
-        raise Denied
-    issuer_id = candidate["issuer__user_id"]
     try:
         with transaction.atomic():
+            # Scope the lookup to the authenticated recipient. No public existence probe.
+            company = tenancy.invited_to(actor_id, key)
+            if company is None:
+                raise Denied
+            tenancy.enter(company, tenancy.Basis.INVITATION)
+            candidate = Invitation.objects.filter(digest=key, recipient_id=actor_id, organization_id=company).values(
+                "id", "organization_id", "issuer_id", "issuer__user_id",
+            ).first()
+            if candidate is None:
+                raise Denied
+            issuer_id = candidate["issuer__user_id"]
             users = users_locked(actor_id, issuer_id)
             org = locked_org(candidate["organization_id"])
             invitation = Invitation.objects.select_for_update().filter(
@@ -225,6 +235,7 @@ def accept(request, actor_id, *, invitation_token):
             def qualified():
                 """The recipient's session, the issuer's authority and the invitation's deadline, now."""
                 check_session()
+                tenancy.enter(company, tenancy.Basis.INVITATION)  # A wait may have used up the last proof.
                 issuer = active_admin(org, issuer_id)
                 if issuer.pk != invitation.issuer_id or not usable(users[issuer_id]):
                     raise Denied
@@ -236,7 +247,7 @@ def accept(request, actor_id, *, invitation_token):
             now = qualified()
             if invitation.closed_at is not None:
                 raise Conflict
-            if Membership.objects.filter(user_id=actor_id, status=MembershipStatus.ACTIVE).exists() or (
+            if tenancy.has_active_membership(actor_id) or (
                 Membership.objects.filter(organization=org, user_id=actor_id)
                 .exclude(status=MembershipStatus.REMOVED).exists()
             ):

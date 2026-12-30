@@ -16,6 +16,7 @@ from django.db import connection
 from ..authorization import evidence_reader_authority as readers
 from ..authorization.enforcement import CHANGE, OwnerOperation
 from ..authorization.registry import ACTIONS, OBLIGATIONS, Gate, audit_required
+from ..identity import tenancy
 from ..identity.clock import database_now
 from ..identity.membership.errors import AuthorityUnavailable, Denied
 from ..identity.membership.models import Invitation, MembershipStatus
@@ -290,12 +291,15 @@ def verify(request, *, evidence_id, reader_organization_id, purpose):
         evidence_id, reader_organization_id, purpose,
     ):
         return refused
-    row = AuthorizationEvidence.objects.select_related("policy", "membership_version", "rights", "event").filter(
-        pk=evidence_id, organization_id=reader_organization_id,
-    ).first()
+    with tenancy.in_transaction():
+        tenancy.enter(scope.organization_id, tenancy.Basis.EVIDENCE_READER)
+        row = AuthorizationEvidence.objects.select_related("policy", "membership_version", "rights", "event").filter(
+            pk=evidence_id, organization_id=scope.organization_id,
+        ).first()
+        matches = row is not None and consistent(row)
     if row is None:
         return refused
-    if not consistent(row):
+    if not matches:
         # For its owner. The row stays as it is, and the reader learns nothing more.
         logger.error("Authorization evidence does not match its effect: %s", evidence_id)
         return {"outcome": "UNKNOWN"}

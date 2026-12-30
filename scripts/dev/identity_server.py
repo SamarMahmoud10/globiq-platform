@@ -12,6 +12,7 @@ This is a development aid. It is not product evidence: that comes from the hoste
 import argparse
 from contextlib import contextmanager
 import csv
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -200,6 +201,7 @@ def database(port, seconds=3600):
             "GLOBIQ_SECRET_KEY": kept_secret("secret-key"), "GLOBIQ_ALLOWED_HOSTS": "localhost,127.0.0.1",
             "GLOBIQ_TRUSTED_PROXIES": "127.0.0.1/32,::1/128", "GLOBIQ_LOCAL_DB_PORT": str(port),
             "GLOBIQ_LOCAL_DB_PASSWORD": kept_secret("db-password"),
+            "GLOBIQ_TENANT_PROOF_KEY": kept_secret("tenant-key"),
             "GLOBIQ_LOCAL_SESSION_SECONDS": str(seconds),
         })
         sys.path.insert(0, str(ROOT / "apps/api/src"))
@@ -215,6 +217,7 @@ def database(port, seconds=3600):
         from django.core.management import call_command
         django.setup()
         call_command("migrate", interactive=False, verbosity=0)
+        call_command("provision_tenant_isolation", verbosity=0, stdout=StringIO())
         yield
     finally:
         stop_database()

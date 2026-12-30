@@ -69,7 +69,7 @@ BEGIN
             SELECT * INTO member FROM identity_membership WHERE id = NEW.membership_id;
         END IF;
         IF NOT FOUND THEN
-            RETURN NULL;
+            RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'The membership of this grant cannot be kept';
         END IF;
     ELSE
         member := NEW;

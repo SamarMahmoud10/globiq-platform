@@ -9,11 +9,12 @@ from enum import StrEnum
 from uuid import UUID
 
 from django.db import Error as DatabaseLayerError
-from django.db.models import BooleanField, ExpressionWrapper, F, FilteredRelation, Q
+from django.db.models import BooleanField, ExpressionWrapper, Func, JSONField, Q
 from django.utils.crypto import constant_time_compare
 
+from ..identity import tenancy
 from ..identity.clock import ClockTimestamp
-from ..identity.membership.models import MembershipStatus, Role
+from ..identity.membership.models import Role
 from ..identity.models import AccountSecurity, SessionGrant
 from ..identity.services import BINDING, CURRENT_GRANT, ELIGIBLE_ACCOUNT, session_digest
 
@@ -65,6 +66,14 @@ class Resolution:
     actor: TrustedActor | None = None
 
 
+class _OwnMemberships(Func):
+    """The ACTIVE memberships of the proven person, across companies, answered by the narrow resolver."""
+
+    function = "globiq_own_memberships"
+    arity = 0
+    output_field = JSONField()
+
+
 def _deny(reason):
     return Resolution(Outcome.DENY, reason)
 
@@ -104,27 +113,26 @@ class TrustedContext:
         key, user = session_digest(self._request), self._request.user
         if phase is Phase.UNDER_LOCK and (self._origin is None or self._origin[:2] != (key, user.pk)):
             return _deny(Reason.ACTOR_CHANGED)
-        rows = self._read(key, user) if key is not None and user.is_authenticated else []
-        if not rows or not rows[0].is_current or not constant_time_compare(
-            rows[0].user.get_session_auth_hash(), user.get_session_auth_hash(),
+        grant = self._read(key, user) if key is not None and user.is_authenticated else None
+        if grant is None or not grant.is_current or not constant_time_compare(
+            grant.user.get_session_auth_hash(), user.get_session_auth_hash(),
         ):
             return _deny(Reason.SESSION_INVALID)
-        grant = rows[0]
         if not isinstance(grant.binding, str) or not BINDING.fullmatch(grant.binding):
             return _deny(Reason.SESSION_INVALID)
         if not grant.is_eligible:
             return _deny(Reason.ACCOUNT_INELIGIBLE)
         self.user_id, self.binding = grant.user_id, grant.binding
-        if len(rows) > 1:
-            return _unknown(Reason.INCONSISTENT_CONTEXT)
-        if grant.member_id is None:
+        if not grant.memberships:
             return _deny(Reason.NO_ACTIVE_MEMBERSHIP)
+        member = grant.memberships[0]
         if (
-            grant.member_revision < 1 or not grant.member_organization_name.strip()
-            or grant.member_role not in (None, *Role.values)
+            len(grant.memberships) > 1 or member["revision"] < 1 or not member["organization_name"].strip()
+            or member["role"] not in (None, *Role.values)
         ):
             return _unknown(Reason.INCONSISTENT_CONTEXT)
-        origin = (key, grant.user_id, grant.member_organization_id, grant.member_id)
+        organization_id, membership_id = UUID(member["organization_id"]), UUID(member["id"])
+        origin = (key, grant.user_id, organization_id, membership_id)
         security = grant.user.accountsecurity
         if self._origin is not None and self._origin != origin:
             return _deny(Reason.ACTOR_CHANGED)
@@ -132,27 +140,25 @@ class TrustedContext:
             return _unknown(Reason.PERSON_UNQUALIFIED)
         if phase is Phase.INITIAL:
             self._origin = origin
-        self.organization_name = grant.member_organization_name
+        self.organization_name = member["organization_name"]
         return Resolution(Outcome.RESOLVED, actor=TrustedActor(
             user_id=grant.user_id, person_evidence=security.evidence, person_id=security.person_id,
-            organization_id=grant.member_organization_id, membership_id=grant.member_id,
-            membership_revision=grant.member_revision, operational_role=grant.member_role,
-            admin_grant=grant.has_admin_grant, checked_at=grant.checked_at,
+            organization_id=organization_id, membership_id=membership_id,
+            membership_revision=member["revision"], operational_role=member["role"],
+            admin_grant=member["admin_grant"], checked_at=grant.checked_at,
         ))
 
     @staticmethod
     def _read(key, user):
         """One statement, so one snapshot: facts of different commits are never combined.
 
-        One row for each ACTIVE membership, or one row without any.
+        One grant with up to two ACTIVE memberships, or none.
         """
-        return list(SessionGrant.objects.select_related("user__accountsecurity").filter(
-            pk=key, user_id=user.pk,
-        ).annotate(
-            member=FilteredRelation("user__membership", condition=Q(user__membership__status=MembershipStatus.ACTIVE)),
-            member_id=F("member__id"), member_role=F("member__role"), member_revision=F("member__revision"),
-            member_organization_id=F("member__organization_id"),
-            member_organization_name=F("member__organization__name"),
-            has_admin_grant=_flag(Q(member__admingrant__isnull=False, member__admingrant__revoked_at__isnull=True)),
-            is_current=_flag(CURRENT_GRANT), is_eligible=_flag(ELIGIBLE_ACCOUNT), checked_at=ClockTimestamp(),
-        )[:2])
+        with tenancy.in_transaction():
+            tenancy.prove_actor(user.pk)
+            return SessionGrant.objects.select_related("user__accountsecurity").filter(
+                pk=key, user_id=user.pk,
+            ).annotate(
+                memberships=_OwnMemberships(), is_current=_flag(CURRENT_GRANT), is_eligible=_flag(ELIGIBLE_ACCOUNT),
+                checked_at=ClockTimestamp(),
+            ).first()
