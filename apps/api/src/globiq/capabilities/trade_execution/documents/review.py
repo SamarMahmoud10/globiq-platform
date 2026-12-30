@@ -9,6 +9,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 
 from ....platform.audit.intents import Intent, IntentConflict, positive_revision
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import extraction_authority, review_authority as authority
 from ....platform.decision_qualification import services as reliance
@@ -62,6 +63,7 @@ class _Context:
 
 # The approved names of O20 and O21. The reviewer read has none and keeps its owner guards only.
 REGISTERED = {authority.PROPOSE: "correction.propose", authority.CONFIRM: "review.field.decide"}
+OWNER_OPERATIONS = {authority.PROPOSE: "O20", authority.CONFIRM: "O21"}
 
 
 def acting_reviewer(owner_operation, actor_id):
@@ -269,9 +271,14 @@ def _command(request, target, *, expected, attempt_revision, review_revision, ho
                 provenance_revision=expected.provenance, rights_revision=ctx.right.validity.revision,
                 hold_revision=hold_revision, revision=review_revision + 1, quantity=quantity, recorded_at=now,
             )
-            record_applied(intent, AppliedDecision(
+            applied = record_applied(intent, AppliedDecision(
                 uuid4(), ctx.member.revision, authority.POLICY, row.revision, row.pk,
             ))
+            right = ctx.right
+            record_receipt(
+                request, REGISTERED[operation], OWNER_OPERATIONS[operation], applied,
+                Right.fact("review_authority", f"{right.actor.person_id}:{operation}:{right.field}", right.validity),
+            )
         try:
             projection = _project(request, ctx, row)
         except Denied:

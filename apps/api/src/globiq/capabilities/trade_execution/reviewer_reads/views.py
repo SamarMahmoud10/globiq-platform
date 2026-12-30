@@ -36,12 +36,12 @@ class ReviewerReadView(OwnerView):
 
     http_method_names = ["get"]
 
-    def handle_exception(self, exc):
+    def declared(self, exc):
         if isinstance(exc, Denied):
             return answer(HIDDEN_RESOURCE, "Review information unavailable.")
         if isinstance(exc, (Unavailable, DatabaseError)):
             return answer(SAFE_OUTAGE, "Review information temporarily unavailable.")
-        return super().handle_exception(exc)
+        return super().declared(exc)
 
     @staticmethod
     def no_query(request):

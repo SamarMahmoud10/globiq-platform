@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from ....platform.audit.intents import Intent, IntentConflict, positive_revision
 from ....platform.audit.models import AuditDecisionRecord
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority, extraction_authority as rights
 from ....platform.authorization.enforcement import LINKED_CHANGE, READ
@@ -136,7 +137,9 @@ def request_extraction(request, *, case_id, document_id, version_id, key, reconc
             )
             if queued:
                 ExtractionJob.objects.create(attempt=attempt, session_ref=reference, **rights.version_scope(version))
-            record_applied(intent, AppliedDecision(uuid4(), member.revision, request_grant.revision, 1, attempt.pk))
+            applied = record_applied(
+                intent, AppliedDecision(uuid4(), member.revision, request_grant.revision, 1, attempt.pk))
+            record_receipt(request, "extraction.request", "O16", applied, Right.signed(request_grant))
         else:
             attempt = _attempt(version, receipt.effect_id, member=member)
             if queued and not ExtractionJob.objects.filter(pk=attempt.pk, **rights.version_scope(version)).exists():

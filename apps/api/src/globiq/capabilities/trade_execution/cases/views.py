@@ -16,7 +16,7 @@ from . import services
 
 @method_decorator(never_cache, name="dispatch")
 class CaseView(OwnerView):
-    def handle_exception(self, exc):
+    def declared(self, exc):
         if isinstance(exc, Denied):
             return answer(HIDDEN_RESOURCE, "Case unavailable.")
         if isinstance(exc, IntentConflict):
@@ -27,7 +27,7 @@ class CaseView(OwnerView):
             return Response({"detail": "Invalid cursor."}, status=400)
         if isinstance(exc, ValueError):
             return Response({"detail": "Invalid case request."}, status=400)
-        return super().handle_exception(exc)
+        return super().declared(exc)
 
 
 class CasesView(CaseView):

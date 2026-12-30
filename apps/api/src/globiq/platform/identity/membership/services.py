@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connections, transaction
 
+from ...audit.evidence import record_membership
 from ...authorization import eligibility, enforcement
 from ..clock import database_now
 from ..models import AccountSecurity
@@ -20,6 +21,7 @@ from .models import (
 MEMBER_CONSTRAINTS = {"identity_one_active_membership", "identity_one_current_org_membership"}
 INVITATION_LIFETIME = timedelta(hours=24)  # Synthetic workspace only.
 STATUS_ACTIONS = {MembershipStatus.SUSPENDED: "membership.suspend", MembershipStatus.REMOVED: "membership.remove"}
+OWNER_OPERATIONS = {"membership.role.change": "O04", "membership.suspend": "O05", "membership.remove": "O05"}
 
 
 def conflict_for(exc, names):
@@ -119,7 +121,7 @@ def state(member):
 
 
 def audit(org, actor, action, target, *, before=None, after=None):
-    MembershipEvent.objects.create(
+    return MembershipEvent.objects.create(
         organization=org, actor_id=actor, action=action, target=target,
         before=before or {}, after=after or {}, occurred_at=database_now(),
     )
@@ -191,7 +193,8 @@ def invite(request, actor_id, org_id, *, recipient_id, role):
                 issuer_id=issuer.membership_id, organization=org, recipient_id=recipient_id, role=role,
                 digest=token_digest(raw), expires_at=now + INVITATION_LIFETIME,
             )
-            audit(org, actor_id, "INVITE", invitation.pk, after={"recipientId": recipient_id, "role": role})
+            event = audit(org, actor_id, "INVITE", invitation.pk, after={"recipientId": recipient_id, "role": role})
+            record_membership(context, "O02", event, invitation, before=0, after=1)
             admin_now(context, actor_id, org_id)
             return invitation, raw
     except IntegrityError as exc:
@@ -297,6 +300,7 @@ def change_member(request, actor_id, org_id, member_id, *, revision, role=None, 
         action = "SUSPEND" if status == MembershipStatus.SUSPENDED else "REMOVE"
     member.revision += 1
     member.save(update_fields=["status", "role", "revision"])
-    audit(org, actor_id, action, member.pk, before=before, after=state(member))
+    event = audit(org, actor_id, action, member.pk, before=before, after=state(member))
+    record_membership(context, OWNER_OPERATIONS[name], event, member, before=before["revision"], after=member.revision)
     admin_now(context, actor_id, org_id)
     return member

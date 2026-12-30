@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from ....platform.audit.intents import Intent, canonical_digest
 from ....platform.audit.models import AuditDecisionRecord, CommittedIntent
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, comparison_authority as authority
 from ....platform.authorization import comparison_projection_authority
@@ -992,6 +993,10 @@ def _request_comparison(request, *, link_id, key, expected_link_revision,
                 revision=revision, recorded_at=timezone.now(),
             )
             committed = record_applied(intent, AppliedDecision(uuid4(), member.revision, 1, run.revision, run.pk))
+            # The oldest profile has no comparison right of its own: its link right authorizes the command.
+            used = rights[0] if rights else grant
+            record_receipt(request, ACTION, "O23", committed,
+                           Right.fact("comparison_authority" if rights else "link_authority", used.reference, used.validity))
             return disclose(run, committed)
     except DatabaseError:
         raise Unavailable("Comparison transaction unavailable") from None

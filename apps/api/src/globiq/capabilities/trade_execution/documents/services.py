@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ....platform.audit.intents import Intent, IntentConflict
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_authority as rights
 from ....platform.authorization.enforcement import LINKED_CHANGE
@@ -134,7 +135,8 @@ def initiate(request, *, case_id, key, fixture_id, family, document_id, expected
             upload_revision=upload.revision, store_revision=store.revision,
             expires_at=min(upload.expires_at, store.expires_at),
         )
-        record_applied(intent, AppliedDecision(uuid4(), member.revision, upload.revision, 1, upload_id))
+        applied = record_applied(intent, AppliedDecision(uuid4(), member.revision, upload.revision, 1, upload_id))
+        record_receipt(request, "document.upload", "O12", applied, Right.signed(upload))
         return upload_id, True
 
 
@@ -197,4 +199,5 @@ def commit(request, *, upload_id, key, reconcile_only=False):
             number=number, fixture_id=upload.fixture_id, digest=fixture.digest, byte_count=fixture.byte_count,
             maker_actor_id=member.user_id, maker_membership_id=member.pk, commit_revision=grant.revision,
         )
-        record_applied(intent, AppliedDecision(uuid4(), member.revision, grant.revision, number, version_id))
+        applied = record_applied(intent, AppliedDecision(uuid4(), member.revision, grant.revision, number, version_id))
+        record_receipt(request, "document.version.commit", "O13", applied, Right.signed(grant))

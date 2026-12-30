@@ -7,13 +7,23 @@ import logging
 
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import Http404
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, NotAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..audit import refusals
+from ..identity.membership.errors import AuthorityUnavailable, Denied, SessionEnded
 from . import denial
 
 logger = logging.getLogger(__name__)
+
+
+# The first match decides. Another failure is no refused try and leaves no signal.
+REFUSED = (
+    ((SessionEnded, NotAuthenticated), refusals.Category.AUTHENTICATION),
+    ((Denied,), refusals.Category.AUTHORIZATION),
+    ((AuthorityUnavailable,), refusals.Category.POLICY_UNAVAILABLE),
+)
 
 
 def answer(reply, detail):
@@ -24,8 +34,17 @@ class OwnerView(APIView):
     """A route declares its own errors first. Anything that it did not declare is the sanitized 500."""
 
     def handle_exception(self, exc):
+        """The answer first. Then the signal, which cannot change it: every transaction has ended here."""
+        response = self.declared(exc)
+        for kinds, category in REFUSED:
+            if isinstance(exc, kinds):
+                refusals.signal(self.request._request, category)
+                break
+        return response
+
+    def declared(self, exc):
         if isinstance(exc, (APIException, Http404, PermissionDenied, SuspiciousOperation)):
-            return super().handle_exception(exc)
+            return super().handle_exception(exc)  # The framework's own answer.
         # The type only: a message could carry protected content.
         logger.error("Undeclared failure of a protected route: %s", type(exc).__name__)
         return answer(denial.UNCLASSIFIED_FAILURE, denial.UNCLASSIFIED_FAILURE.message)

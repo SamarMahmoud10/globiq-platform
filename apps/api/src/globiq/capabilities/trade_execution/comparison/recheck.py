@@ -22,6 +22,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 
 from ....platform.audit.intents import Intent, positive_revision
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, link_authority
 from ....platform.authorization import recheck_authority as authority, scope_review_authority
@@ -345,6 +346,8 @@ def _request_explicit_recheck(request, *, link_id, key, expected_link_revision, 
                 revision=revision, recorded_at=timezone.now(),
             )
             committed = record_applied(intent, AppliedDecision(uuid4(), member.revision, 1, run.revision, run.pk))
+            record_receipt(request, "comparison.recheck", "O24", committed,
+                           Right.fact("recheck_authority", execute.reference, execute.validity))
             # Final O36 verification inside the owning transaction: the new run
             # must be derivably CURRENT on its own qualified lineage, or the
             # whole effect rolls back. The accepted implementation is reused

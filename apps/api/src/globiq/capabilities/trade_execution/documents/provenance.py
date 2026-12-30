@@ -12,6 +12,7 @@ from django.utils.crypto import constant_time_compare
 
 from ....platform.audit.intents import Intent, IntentConflict, canonical_digest, positive_revision
 from ....platform.audit.models import CommittedIntent
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_read_authority, provenance_authority as rights
 from ....platform.authorization.enforcement import LINKED_CHANGE
@@ -271,6 +272,8 @@ def submit(request, *, case_id, document_id, version_id, preparer_membership_id,
             preparer_actor_id=preparer.user_id, preparer_membership_id=preparer.pk,
             evidence_grant=grant, revision=expected_revision + 1, recorded_at=timezone.now(),
         )
-        record_applied(intent, AppliedDecision(uuid4(), member.revision, grant.revision, claim.revision, claim.pk))
+        applied = record_applied(
+            intent, AppliedDecision(uuid4(), member.revision, grant.revision, claim.revision, claim.pk))
+        record_receipt(request, "provenance.amendment.submit", "O31", applied, Right.signed(grant))
         # A raise here rolls back the claim, its audit and its receipt together.
         _requalify_submission(request, member, version, grant, preparer)

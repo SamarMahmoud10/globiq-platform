@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from ....platform.audit.intents import Intent, IntentConflict
 from ....platform.audit.models import CommittedIntent
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import extraction_authority, link_authority as rights, scope_review_authority as review
 from ....platform.authorization.enforcement import LINKED_CHANGE, OwnerOperation
@@ -251,7 +252,9 @@ def confirm(request, pair, *, key, reconcile_only=False, mapping_ref=rights.MAPP
                 revision=profile.revision, mapping_ref=profile.mapping_ref, issuer=review.ISSUER,
                 attestation_ref=profile.attestation_ref, attestation_digest=profile.attestation_digest,
                 recorded_at=timezone.now())
-            record_applied(intent, AppliedDecision(uuid4(), member.revision, 1, 1, link.pk))
+            applied = record_applied(intent, AppliedDecision(uuid4(), member.revision, 1, 1, link.pk))
+            record_receipt(request, CONFIRM_ACTION, "O22", applied,
+                           Right.fact("link_authority", grant.reference, grant.validity))
     except DatabaseError:
         raise Unavailable("Link transaction unavailable") from None
 

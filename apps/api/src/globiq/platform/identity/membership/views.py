@@ -53,17 +53,17 @@ class MembershipView(OwnerView):
         if request.query_params:
             raise ValidationError("Unexpected query parameters.")
 
-    def handle_exception(self, exc):
+    def declared(self, exc):
         if isinstance(exc, services.SessionEnded):
             # The same answer as a request that arrives without a session.
-            return super().handle_exception(NotAuthenticated())
+            return super().declared(NotAuthenticated())
         if isinstance(exc, services.Denied):
             return answer(HIDDEN_RESOURCE, "Operation unavailable.")
         if isinstance(exc, services.Conflict):
             return Response({"detail": "Current state does not allow this operation."}, status=409)
         if isinstance(exc, DatabaseLayerError):
             return answer(SAFE_OUTAGE, "Membership operation unavailable.")
-        return super().handle_exception(exc)
+        return super().declared(exc)
 
     def validated(self, request, serializer):
         data = serializer(data=request.data)

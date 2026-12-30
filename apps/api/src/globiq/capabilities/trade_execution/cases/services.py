@@ -11,6 +11,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from ....platform.audit.intents import Intent, IntentConflict
+from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority
 from ....platform.authorization.enforcement import CHANGE, READ, OwnerOperation
@@ -91,7 +92,9 @@ def create(request, key, title, *, reconcile_only=False):
             case = TradeCase.objects.create(pk=case_id, organization_id=member.organization_id, title=title)
             # The tenant-scoped grant revision names a unique signed authority
             # record. Its manifest evidence and revocation history stay separate.
-            record_applied(intent, AppliedDecision(uuid4(), member.revision, grant.revision, case.revision, case.pk))
+            applied = record_applied(
+                intent, AppliedDecision(uuid4(), member.revision, grant.revision, case.revision, case.pk))
+            record_receipt(request, "case.create", "O09", applied, Right.signed(grant))
         actor_now(request, member.user_id)
         return Created(prior is None, _disclose(member, case))
 

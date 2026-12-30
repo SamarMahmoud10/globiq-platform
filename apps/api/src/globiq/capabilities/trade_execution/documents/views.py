@@ -20,7 +20,7 @@ from .staging import CustodyUnavailable
 
 @method_decorator(never_cache, name="dispatch")
 class IntakeView(OwnerView):
-    def handle_exception(self, exc):
+    def declared(self, exc):
         if isinstance(exc, Denied):
             return answer(HIDDEN_RESOURCE, "Document intake unavailable.")
         if isinstance(exc, IntentConflict):
@@ -29,7 +29,7 @@ class IntakeView(OwnerView):
             return answer(SAFE_OUTAGE, "Document intake unavailable.")
         if isinstance(exc, InvalidIntent):
             return Response({"detail": "Invalid intake request."}, status=400)
-        return super().handle_exception(exc)
+        return super().declared(exc)
 
     def options_for(self, request):
         reconcile = request.headers.get("Idempotency-Reconcile")
