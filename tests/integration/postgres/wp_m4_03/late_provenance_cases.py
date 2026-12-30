@@ -211,6 +211,8 @@ class LateProvenanceCases(ComparisonCases):
         self.assertIsNone(self.claim(invoice, owner, preparer="packing"))
 
         claim = ProvenanceClaim.objects.get(version_id=invoice.pk)
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, claim.pk, "provenance.amendment.submit", "O31", "submit_provenance_claim")
         receipt = CommittedIntent.objects.get(effect_id=claim.pk)
         audit = receipt.audit
         self.assertEqual(

@@ -103,6 +103,8 @@ class ComparisonS2Cases(LinkS2Cases):
         self.assertEqual(result["differences"][0]["packing_list_value"] - result["differences"][0]["invoice_value"], 10)
         self.assertEqual(result["scope"], {"lot_ref": "LOT-SYN-A"})
         run = ComparisonRun.objects.get(pk=UUID(result["comparison_id"].removeprefix("cmp-syn-")))
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, run.pk, "comparison.request", "O23", "request_demo_comparison")
         self.assertEqual((run.link_id, run.invoice_version_id, run.packing_version_id, run.link_revision),
                          (link.pk, self.pair.invoice_version, self.pair.packing_version, 1))
         self.assertEqual((run.invoice_digest, run.packing_digest), (link.invoice_digest, link.packing_digest))

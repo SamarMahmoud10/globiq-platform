@@ -805,6 +805,8 @@ class RecheckCases(unittest.TestCase):
         run = ComparisonRun.objects.get(link_id=link.pk)
         self.assertNotEqual(run.pk, prior.pk)
         self.assert_result(result, run)
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, run.pk, "comparison.recheck", "O24", "request_explicit_recheck")
         self.assertEqual((run.comparison_outcome, run.differences, run.freshness_at_creation,
                           run.current_reliance, run.invoice_version_number, run.packing_version_number),
                          ("MATCHED", [], "CURRENT", "UNKNOWN", 2, 1))

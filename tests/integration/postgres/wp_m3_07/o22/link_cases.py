@@ -88,6 +88,8 @@ class LinkCases(ScopeReviewCases):
         self.assertIsNone(self.link(key=key, reconcile_only=True))
         self.assertEqual(self.totals(), (1, 1, 1))
         response = services.read(self.request, self.pair)
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, response["reference"], "review.link.confirm", "O22", "confirm_version_scope_link")
         self.assertEqual(response, {"reference": VersionScopeLink.objects.get(organization_id=self.scope[0]).pk,
                                    "revision": 1, "disposition": "QUALIFIED"})
         original = self.grants["LINK_READ"]

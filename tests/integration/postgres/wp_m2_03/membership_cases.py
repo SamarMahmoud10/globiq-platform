@@ -214,6 +214,27 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(failure.exception.diag.constraint_name, "identity_one_active_membership")
         self.assertEqual(MembershipEvent.objects.using(OWNER).filter(action="ACCEPT").count(), 1)
 
+    def assert_kept(self, expected):
+        from globiq.platform.audit.evidence_models import AuthorizationEvidence, MembershipVersion
+
+        rows = list(AuthorizationEvidence.objects.using(OWNER).select_related("event", "policy", "membership_version"))
+        self.assertCountEqual([row.action for row in rows], expected)
+        for row in rows:
+            self.assertIsNone(row.audit_id)
+            self.assertIsNone(row.rights_id)
+            self.assertEqual((row.event.target, row.event.actor_id, row.event.organization_id, row.policy.action),
+                             (row.resource_id, row.user_id, row.organization_id, row.action))
+            version = row.membership_version
+            self.assertEqual((version.membership_id, version.revision, version.status, version.admin_grant),
+                             (row.membership_id, row.membership_revision, "ACTIVE", True))
+            self.assertLessEqual(version.effective_from, row.authorized_at)
+            if row.action == "membership.invite":
+                self.assertEqual((row.policy.owner_operation, row.effect_id), ("O02", row.resource_id))
+            else:
+                target = MembershipVersion.objects.using(OWNER).get(pk=row.effect_id)
+                self.assertEqual(row.policy.owner_operation, "O04" if row.action == "membership.role.change" else "O05")
+                self.assertEqual((target.membership_id, target.revision), (row.resource_id, row.after_revision))
+
     def test_role_changes_are_current_scoped_and_non_admin_only(self):
         admin_a, admin_b = self.login(self.a), self.login(self.b)
         org_a, org_b = self.org(admin_a), self.org(admin_b, "fictional-b")
@@ -230,6 +251,7 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(sorted([r1.status_code, r2.status_code]), [200, 409])
         self.assertEqual(Membership.objects.using(OWNER).get(pk=mid).revision, 2)
         self.assertEqual(MembershipEvent.objects.using(OWNER).filter(action="ROLE_CHANGE").count(), 1)
+        self.assert_kept(["membership.invite", "membership.role.change"])
         self.assertFalse(AdminGrant.objects.using(OWNER).filter(membership_id=mid).exists())
 
     def test_routine_admin_removal_denied_and_grants_separate_from_operational_roles(self):
@@ -284,6 +306,7 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(self.update(admin, org, old, "status", revision=1, status="REMOVED").status_code, 200)
         fresh = self.enroll(admin, org, client, self.outsider)
         self.assertNotEqual(old, fresh)
+        self.assert_kept(["membership.invite"] * 3 + ["membership.suspend", "membership.remove"])
         self.assertEqual(Membership.objects.using(OWNER).get(pk=old).status, "REMOVED")
         self.assertEqual(Membership.objects.using(OWNER).get(pk=fresh).status, "ACTIVE")
 

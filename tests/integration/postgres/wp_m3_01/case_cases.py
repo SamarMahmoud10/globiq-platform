@@ -134,6 +134,8 @@ class CaseCases(unittest.TestCase):
         self.assertEqual(self.get(case_id=case.pk).json(), projection)
         self.assertEqual(self.get().json(), {"cases": [projection], "next_cursor": None})
         receipt = CommittedIntent.objects.select_related("audit").get(effect_id=case.pk)
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, case.pk, "case.create", "O09", "create_trade_case")
         self.assertEqual(receipt.audit.resource_id, case.pk)
         self.assertEqual(receipt.audit.organization_id, case.organization_id)
         signed_grant = CaseGrant.objects.get(organization_id=case.organization_id, revision=receipt.audit.policy_revision)

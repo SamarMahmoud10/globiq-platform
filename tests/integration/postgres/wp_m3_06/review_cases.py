@@ -194,6 +194,9 @@ class ReviewCases(unittest.TestCase):
         self.assertEqual(review.read(self.request, self.target, expected=self.expected, attempt_revision=2,
                                      reference=UUID(confirmation["reference"])), confirmation)
         event = ReviewEvent.objects.get(pk=confirmation["reference"])
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, event.proposal_id, "correction.propose", "O20", "propose_field_correction")
+        assert_trade_evidence(self, event.pk, "review.field.decide", "O21", "confirm_field_review")
         self.assertEqual((event.proposal_id, event.quantity, event.evidence_digest),
                          (UUID(proposal["reference"]), 101, self.ev.digest))
         self.assertEqual(snapshot()[:7], before)

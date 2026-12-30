@@ -157,6 +157,9 @@ class IntakeCases(unittest.TestCase):
             self.assertEqual((version.maker_actor_id, version.maker_membership_id),
                              (self.actors["owner"].user_id, self.actors["owner"].pk))
             receipt = CommittedIntent.objects.select_related("audit").get(effect_id=version.pk)
+            from sign_in_fixture import assert_trade_evidence
+            assert_trade_evidence(self, upload, "document.upload", "O12", "initiate_document_upload")
+            assert_trade_evidence(self, version.pk, "document.version.commit", "O13", "commit_document_version")
             self.assertEqual((receipt.audit.decision, receipt.audit.resource_id), ("APPLIED", version.pk))
             grant = DocumentGrant.objects.get(organization_id=version.organization_id, revision=version.commit_revision)
             self.assertEqual((grant.fixture_id, grant.action), (fixture, rights.COMMIT))

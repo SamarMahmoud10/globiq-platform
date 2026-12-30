@@ -344,6 +344,8 @@ class ExtractionCases(unittest.TestCase):
         status = self.start(request, version, key=start_key)
         self.assertEqual(self.start(request, version, key=start_key, reconcile_only=True), status)
         attempt = UUID(status["attempt_id"])
+        from sign_in_fixture import assert_trade_evidence
+        assert_trade_evidence(self, attempt, "extraction.request", "O16", "request_extraction")
         for action in (SOURCE, STORE, SUBMIT):
             self.grant(version, action, attempt=attempt)
         with self.assertRaisesRegex(UnresolvedIntent, "UNKNOWN"):

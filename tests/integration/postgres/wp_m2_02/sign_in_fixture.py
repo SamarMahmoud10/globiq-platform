@@ -123,3 +123,32 @@ def clear():
             _admin("DELETE FROM identity_emailcredential; TRUNCATE identity_authorizationevidence;")
             _state["enrolled"] = frozenset()
     close_isolation()
+
+
+def assert_trade_evidence(case, effect, action, owner, intent):
+    """Independent read after the real command commits. No new permission for RUNNER."""
+    from globiq.platform.audit.evidence_models import AuthorizationEvidence
+    from globiq.platform.audit.models import CommittedIntent
+
+    row = AuthorizationEvidence.objects.using("custody").select_related(
+        "audit", "policy", "membership_version", "rights",
+    ).get(effect_id=effect)
+    receipt = CommittedIntent.objects.using("custody").get(audit_id=row.audit_id)
+    audit, policy, member, rights = row.audit, row.policy, row.membership_version, row.rights
+    case.assertEqual((row.action, policy.action, policy.owner_operation, audit.operation, audit.decision),
+                     (action, action, owner, intent, "APPLIED"))
+    case.assertEqual((receipt.actor_id, receipt.effect_id, audit.correlation_id, audit.organization_id,
+                      audit.actor_id, audit.membership_id, audit.membership_revision, audit.resource_id,
+                      audit.resource_revision, audit.before_revision, audit.after_revision),
+                     (row.user_id, row.effect_id, row.correlation_id, row.organization_id,
+                      row.user_id, row.membership_id, row.membership_revision, row.resource_id,
+                      row.resource_revision, row.before_revision, row.after_revision))
+    case.assertEqual((member.status, member.user_id, member.organization_id, member.membership_id,
+                      member.role, member.revision, policy.revision, policy.purpose, row.authority_basis),
+                     ("ACTIVE", row.user_id, row.organization_id, row.membership_id, row.operational_role,
+                      row.membership_revision, row.policy_revision, row.purpose, "OPERATIONAL_ROLE"))
+    case.assertEqual((rights.action, rights.purpose, rights.organization_id, rights.resource_id, rights.revision),
+                     (action, row.purpose, row.organization_id, row.resource_id, row.rights_revision))
+    case.assertLessEqual(max(member.effective_from, policy.effective_from, rights.effective_from), row.authorized_at)
+    case.assertLess(row.authorized_at, rights.effective_until)
+    case.assertLessEqual(row.authorized_at, row.recorded_at)
