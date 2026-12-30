@@ -4,6 +4,10 @@
 
 Checked code: `bd871c04`, on top of `e37a8440`. Contract: VS-001 v1.0.2, unchanged. Records: [authorization](wp-m2-04-vs-001-authorization.md), [evidence](wp-m2-05-vs-001-authorization-evidence.md), [tenant isolation](wp-m2-06-vs-001-tenant-isolation.md). GO 1: [session](wp-m2-02-vs-001-session.md), [membership and context](wp-m2-03-vs-001-membership-context.md).
 
+## Subsequent checkpoint audit
+
+The [GO 2 follow-up](vs-001-go2-audit.md) updates the findings on protected refusals, verification of receipt operations, hosted assertions and provisioning. The results below record the original increment.
+
 ## Results
 
 Windows 10, Python 3.13.2, Django 5.2.19, PostgreSQL 17.12, synthetic data. CI uses Python 3.12 and PostgreSQL 17.11.

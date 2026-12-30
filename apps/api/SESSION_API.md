@@ -88,7 +88,7 @@ To watch a change of role or status:
 2. Sign in as `huda` in a second profile. Send `POST /membership/organizations/<organization.id>/members/<membership.id>/role/` with `X-CSRFToken` and `{"revision": <the revision you read>, "role": "REVIEWER"}`. For a suspension send `{"revision": <...>, "status": "SUSPENDED"}` to `/status/` instead.
 3. Repeat the full entry chain as `laila`. The role is new and the revision is one higher. After a suspension the answer is `NO_ACTIVE_MEMBERSHIP`.
 
-An old revision gets 409. The `/membership` routes are not part of the VS-001 contract and keep their own `{"detail"}` refusals. They now answer 401 when the session ends while the command waits, where they answered 404 before. From a browser they need their own proxy entry: repeat the `/auth` entry below for `/membership`, on your machine only. `--reset` brings the seeded state back.
+An old revision gets 409. Protected membership and trade authorization failures use IC-EP04-071. Read `error.code` for 401 `AUTHENTICATION_REQUIRED`, 404 `RESOURCE_NOT_AVAILABLE` and independent 503 `AUTHORIZATION_UNAVAILABLE`. A 401 can occur while waiting for a lock. Clear the private view and confirm through the current session read. An outage does not confirm sign-out. Owner validation and conflict responses may still use `detail`. Preserve the logout 412 binding mismatch and revalidate without replaying the command. From a browser they need their own proxy entry: repeat the `/auth` entry below for `/membership`, on your machine only. `--reset` brings the seeded state back.
 
 `--session-seconds 60` gives a short session to test its end. `--reset` starts again with an empty database. That also clears the attempt limits.
 
