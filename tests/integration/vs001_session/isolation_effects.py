@@ -599,6 +599,12 @@ class PooledEffects(TwoCompanies):
                 self.assertEqual(self.run_sql(self.COMPANIES), [(self.other_org,)])
                 if ending == "rollback":
                     transaction.set_rollback(True)
+                elif ending == "savepoint":
+                    with transaction.atomic():
+                        tenancy.enter(self.org, ACTOR)
+                        self.assertEqual(self.run_sql(self.COMPANIES), [(self.org,)])
+                        transaction.set_rollback(True)
+                    self.assertEqual(self.run_sql(self.COMPANIES), [(self.other_org,)])
                 elif ending == "timeout":
                     self.run_sql("SET LOCAL statement_timeout = 50")
                     self.run_sql("SELECT pg_sleep(5)")
@@ -610,7 +616,7 @@ class PooledEffects(TwoCompanies):
 
         self.limit(max_size=1)
         first = self.borrow(self.fresh, self.org)
-        for ending in ("commit", "rollback", "cancelled", "timeout", "abandoned"):
+        for ending in ("commit", "rollback", "savepoint", "cancelled", "timeout", "abandoned"):
             with self.subTest(ending=ending):
                 if ending in ("cancelled", "timeout"):
                     with self.assertRaises(DatabaseError) as failure:
