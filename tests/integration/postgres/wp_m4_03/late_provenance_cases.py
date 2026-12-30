@@ -918,25 +918,24 @@ class LateProvenanceCases(ComparisonCases):
         self.assertEqual(self.claim_evidence(invoice), committed)
         report("expiry_during_replay_wait", holder=holder, waiter=waiter, history_changed=False)
 
-    def test_expiry_after_audit_rolls_back(self):
+    def expiry_boundary(self, *, after_evidence):
+        from wp_m4_03.expiry_boundary import check_expiry
+
         invoice = self.version()
         owner = self.ex.source.request("owner")
         before = self.claim_evidence(invoice)
         expires = self.expiring_grant(invoice, 3)
-        real, inserted = provenance.record_applied, []
-
-        def delayed(*args):
-            receipt = real(*args)
-            inserted.append(receipt.effect_id)
-            self.sleep_past(expires)
-            return receipt
-
-        with patch.object(provenance, "record_applied", side_effect=delayed), self.assertRaises(Denied):
-            self.claim(invoice, owner)
-        self.assertEqual(len(inserted), 1, "The audit and receipt were inserted before the denial")
+        effect = check_expiry(self, invoice, expires, lambda: self.claim(invoice, owner),
+                              after_evidence=after_evidence)
         self.assertEqual(self.claim_evidence(invoice), before)
         self.assertIsNone(self.derive(invoice))
-        report("post_audit_expiry", inserted_effect=inserted[0], persisted=0)
+        report("post_audit_expiry", after_evidence=after_evidence, inserted_effect=effect, persisted=0)
+
+    def test_expiry_before_evidence_rolls_back(self):
+        self.expiry_boundary(after_evidence=False)
+
+    def test_expiry_after_audit_rolls_back(self):
+        self.expiry_boundary(after_evidence=True)
 
     # Observed serialization.
 
