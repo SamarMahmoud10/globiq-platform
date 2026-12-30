@@ -41,13 +41,13 @@ All of these ran on a private PostgreSQL 17.12 with a real restricted login. A r
 | RLS-03 broad permissive policy | opens nothing |
 | RLS-04 forged or replayed proof | 12 wrong proofs, a replay in the next transaction, a session-wide setting and an expired one show nothing |
 | RLS-05 power of the runtime role | 21 statements refused; temporary views and tables open nothing |
-| RLS-06 reuse and concurrency | commit, rollback, cancel, timeout, savepoints and a killed connection; two companies on four reused connections. **Only persistent Django connections. No application pool or PgBouncer ran.** |
+| RLS-06 reuse and concurrency | commit, rollback, cancel, timeout, savepoints and a killed connection; two companies on four reused connections. The same endings ran again on Django's native pool. PgBouncer is not used |
 | RLS-07 finding the actor | own facts only; the role cannot be assumed |
 | RLS-08 replies | foreign and missing cases, members and companies give the same bytes; a repeated company UUID is refused |
 
 ## Outstanding gates
 
-* Hosted CI. The shared fixture was changed for this, and **none of the changed hosted suites has run**.
+* Hosted CI on the newest head. The suites passed at `2fb7c57d`. The pool exercises and the shared exercises in `wp_m3_02/shared_run.py` came later and are **NOT_RUN** in hosted CI.
 * The MIGRATOR of the hosted cluster may skip policies while it seeds two companies. So the hosted run proves the forced policy of the owner through the catalog only. The behaviour of a bound owner is proven locally only.
-* A real pool or PgBouncer: NOT_RUN.
-* These owners passed no real PostgreSQL run under the policies yet, and were checked by reading and unit tests only: links, review, scope review, comparison, recheck, findings, provenance, decision qualification, extraction, storage lifecycle and reviewer reads. Of the worker, only its identity step ran.
+* The pool settings are in `apps/api/src/globiq/config/database.py`: 1 to 8 connections for each process and 5 seconds to wait for one. A deployment must use them and compare the total with the server's connection limit. Nothing is deployed here.
+* The owners of links, review, scope review, comparison, recheck, findings, provenance, decision qualification, extraction, storage lifecycle and reviewer reads ran under the policies in hosted CI at `2fb7c57d` only, not on a developer machine.

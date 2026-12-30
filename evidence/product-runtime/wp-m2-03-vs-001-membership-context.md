@@ -89,3 +89,5 @@ Unless the row says otherwise, it ran for all six commands (create an organizati
 4. No product command revokes an Admin Grant. The tests do it as the owner of the tables. A future command must take the organization lock, or a revocation could commit between the last check and the commit.
 5. An invitation whose answer is lost cannot be read again: the token is stored as a digest only, and a retry gets 409 until the invitation expires after 24 hours. This is not new.
 6. The browser, the action registry, the evidence shape, database isolation and the rest of GO 2 are not part of this change.
+
+Later: every hosted suite passed at `2fb7c57d` ([run 52807445119](https://github.com/globiqq/globiq-platform/actions/runs/52807445119)). The commits after it have no hosted result yet. See the [final closure](vs-001-backend-final-closure.md).

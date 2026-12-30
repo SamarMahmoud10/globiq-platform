@@ -34,3 +34,5 @@ The local results and the deliberate defects are in the [WP-M2-03 record](wp-m2-
 * Hosted CI on the final head.
 * No operation requires a qualified person yet. Only the answer `PERSON_UNQUALIFIED` is tested.
 * Services and background workers have no context here (US-070, open).
+
+Later: every hosted suite passed at `2fb7c57d` ([run 52807445119](https://github.com/globiqq/globiq-platform/actions/runs/52807445119)). The commits after it have no hosted result yet. See the [final closure](vs-001-backend-final-closure.md).

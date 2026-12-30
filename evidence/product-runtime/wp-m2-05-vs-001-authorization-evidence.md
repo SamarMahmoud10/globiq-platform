@@ -12,7 +12,7 @@ Contract: IC-EP04-072. Results: [closing record](vs-001-backend-closing.md).
 * A refused try leaves a small signal without the item or company that was asked for. If the signal is lost, the refusal stays the same and the loss is counted and logged.
 * `evidence.verify` answers one record to an appointed reader. **Nobody is appointed and it has no route.** A record that does not match its effect is `UNKNOWN`, is reported, and is never repaired.
 
-Fourteen operations are wired to write evidence. **Seven ran on PostgreSQL, locally:** case creation, document upload, version commit, invitation, role change, suspension and removal. **Seven have not run with it yet:** provenance amendment, extraction request, correction proposal, comparison request, comparison recheck, field review and link confirmation. They wait for hosted CI. `review.hold.resolve` (O34) has no kept policy on purpose, because its owner contract is held.
+Fourteen audited actions of 13 owner operations are wired to write evidence. **Seven ran on PostgreSQL locally:** case creation, document upload, version commit, invitation, role change, suspension and removal. The other seven need the hosted suites: provenance amendment, extraction request, correction proposal, comparison request, comparison recheck, field review and link confirmation. The evidence row of all fourteen was asserted in hosted CI at `2fb7c57d`. Company creation (O01) and invitation acceptance (O03) are trusted entry workflows outside the registry. They keep a membership event and claim no authorization evidence. `review.hold.resolve` (O34) has no kept policy on purpose, because its owner contract is held.
 
 ## When the answer to a change is lost
 
@@ -32,6 +32,6 @@ A 503 or a broken connection after a change does not say whether it was applied.
 
 ## Outstanding gates
 
-* The evidence exercises run locally only. No hosted suite runs them. The hosted trade suites write evidence through their routes but do not check its content.
+* The evidence exercises now have a hosted runner, and the hosted owner suites refuse the evidence row once for each action. Both are **NOT_RUN** in hosted CI. See the [final closure](vs-001-backend-final-closure.md).
 * An evidence reader needs an approved appointment and its own route.
 * Attribution of a worker's effects stays with US-070. A worker cannot write this record.

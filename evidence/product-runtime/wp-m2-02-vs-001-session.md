@@ -84,3 +84,5 @@ The 405 body is outside the defined operation matrix. Clients must not parse it 
 * No mail is sent. `provision` and `request_change` return the token to the caller, and no route calls them.
 * Old rows of the attempt table go away only when an operator runs `purge-attempts`.
 * This change uses migration number 0018. The deferred WP-M5-03 S3c-2 work had planned that number and must take the next free one.
+
+Later: every hosted suite passed at `2fb7c57d` ([run 52807445119](https://github.com/globiqq/globiq-platform/actions/runs/52807445119)). The commits after it have no hosted result yet. See the [final closure](vs-001-backend-final-closure.md).

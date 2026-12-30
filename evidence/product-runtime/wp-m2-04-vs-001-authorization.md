@@ -16,15 +16,19 @@ Contracts: IC-EP04-063, IC-EP04-065 (paths and scopes), IC-EP04-071 and IC-EP05-
 1. A refusal for acting on oneself also covers a second account of the same person, when the evidence identifies them.
 2. Changing a role, suspending and removing need an ACTIVE target (US-063 rule 12). **A suspended member can no longer be removed**, because no command reactivates one yet.
 3. Every route sends `no-store`. An error that no route declares is 500 `{"detail": "Something went wrong."}`, without its cause.
-4. The case, document, reviewer and membership routes keep their own statuses and `{"detail"}` bodies. The five `/auth` routes are unchanged.
+4. Shared protected refusals of the case, document, reviewer and membership routes use the contract's `{"error"}` body. Declared validation and conflict answers stay the owner's. The five `/auth` routes are unchanged.
+5. An outage after an item was found, and before access is decided, gives the same 404 as a missing item.
+6. The version metadata and link-state routes always answer that 404.
 
 ## Operations without an approved action name
 
-These run on the trusted context and the owner's own guards only, get no scope, and need a decision before any new route exposes them: decision qualification, source read, storage seal, scope review, provenance metadata, extraction processing, link read and finding creation (O27).
+Decision qualification, source read, storage seal, scope review, provenance metadata, extraction processing, link read, finding creation (O27) and the field-review read have none. They run on the trusted context and the owner's own guards, and get no scope. `InternalOperation` in `enforcement.py` is the closed list of the internal names that they use. Each name is refused unless the synthetic setting is on. No route reaches one, except that the registered finding read uses a check internally after its own action was checked. A contract test fails when a name, a caller or a route is added.
+
+The creation of a company (O01) and the acceptance of an invitation (O03) are trusted entry workflows outside this registry, by the owner's decision. They keep their own identity checks and membership events.
 
 ## Outstanding gates
 
-* **Reply bodies.** US-071 describes one `{"error"}` body. The older routes keep `{"detail"}`, because no reviewed contract of theirs changes it. The criteria affected are open: AC-EP04-071-04, -06 and -07.
-* No route lists members, invitations or the membership history, so AC-EP04-063-16 has no implementation.
+* Hosted CI passed at `2fb7c57d`. The points 5 and 6 above and the closed list came later: **NOT_RUN** in hosted CI. The [final closure](vs-001-backend-final-closure.md) has the owner's decisions and the results.
+* No route lists members, invitations or the membership history, so AC-EP04-063-16 is unfulfilled.
 * Screens, hints and the client's request generation belong to the web app.
 * Worker authority (US-070) is open and unchanged.
