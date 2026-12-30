@@ -19,6 +19,12 @@ class Command(BaseCommand):
                 cursor.execute("DELETE FROM identity_tenantproofkey")
             else:
                 cursor.execute("SELECT current_schema()")
-                for statement in tenancy.provisioning(cursor.fetchone()[0]):
+                import psycopg
+
+                *setup, insert = tenancy.provisioning(cursor.fetchone()[0])
+                for statement in setup:
                     cursor.execute(statement)
+                # Django's default client-side binding would put key material in SQL and debug traces.
+                with connection.wrap_database_errors, psycopg.Cursor(connection.connection) as bound:
+                    bound.execute(insert, tenancy.proof_parameters())
         self.stdout.write("Tenant isolation is closed" if close else "Tenant isolation is ready")

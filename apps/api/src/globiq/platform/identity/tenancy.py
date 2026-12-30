@@ -139,14 +139,11 @@ def provisioning(schema):
 
     Send them one by one, in one transaction. The first ones create the resolver role when it is missing, and
     give it four tables to read and the functions that answer the actor. No application role is a member of it.
-    The pads of the key are worth the key, and PostgreSQL may log a statement, above all one that fails. So the
-    last statement alone holds them. Before it, the logging of statements ends for this transaction. Only an
-    administrator may do that, so anyone else fails without sending the key.
+    The final statement takes two binary parameters. Never interpolate the pads into SQL.
+    Only an administrator can complete the logging controls before binding the parameters.
     """
     if not schema.isidentifier() or not schema.isascii():
         raise ValueError("A plain schema name is required")
-    key = _key().ljust(64, b"\0")
-    inner, outer = (bytes(byte ^ mask for byte in key).hex() for mask in (0x36, 0x5C))
     return [f"""
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{RESOLVER}') THEN
@@ -167,7 +164,14 @@ def provisioning(schema):
         ALTER FUNCTION {schema}.globiq_own_invitation(text) OWNER TO {RESOLVER};""",
         "SET LOCAL log_statement = 'none';", "SET LOCAL log_min_error_statement = 'panic';",
         "SET LOCAL log_min_duration_statement = -1;", "SET LOCAL log_min_duration_sample = -1;",
-        "SET LOCAL log_transaction_sample_rate = 0;", f"""
+        "SET LOCAL log_transaction_sample_rate = 0;", "SET LOCAL log_parameter_max_length = 0;",
+        "SET LOCAL log_parameter_max_length_on_error = 0;", f"""
         INSERT INTO {schema}.identity_tenantproofkey (singleton, inner_pad, outer_pad)
-            VALUES (true, '\\x{inner}'::bytea, '\\x{outer}'::bytea)
+            VALUES (true, %s, %s)
             ON CONFLICT (singleton) DO UPDATE SET inner_pad = EXCLUDED.inner_pad, outer_pad = EXCLUDED.outer_pad;"""]
+
+
+def proof_parameters():
+    key = _key().ljust(64, b"\0")
+    inner, outer = (bytes(byte ^ mask for byte in key) for mask in (0x36, 0x5C))
+    return inner, outer

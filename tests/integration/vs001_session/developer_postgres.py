@@ -374,6 +374,22 @@ def main():
             session_races()
             # Rebuild only this temporary database for the migration scenarios.
             from django.core.management import call_command
+            for migration, expected in (("0019", "Tenant isolation is in use; reversal refused"),
+                                        ("0018", "Authorization evidence exists; reversal refused")):
+                if migration == "0018":
+                    call_command("provision_tenant_isolation", close=True)
+                try:
+                    call_command("migrate", "identity", migration, interactive=False, verbosity=0)
+                except RuntimeError as exc:
+                    if str(exc) != expected:
+                        raise
+                else:
+                    raise AssertionError(f"Reversal to {migration} did not protect the seeded database")
+            # Django commits reversals one migration at a time. 0020 was removed before
+            # the 0019 guard fired. Restore it before continuing on this disposable database.
+            call_command("migrate", interactive=False, verbosity=0)
+            call_command("provision_tenant_isolation")
+            print("Both populated reversal guards passed")
             call_command("flush", interactive=False, verbosity=0)
             # The flush also emptied the policies that migration 0019 keeps. This reverses it and applies it again.
             call_command("provision_tenant_isolation", close=True)

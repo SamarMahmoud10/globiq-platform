@@ -573,6 +573,11 @@ class TenantContract(SimpleTestCase):
             for person in (None, "7", True, uuid4()):
                 with self.assertRaises(TypeError):
                     tenancy.prove_actor(person)
+        with self.settings(TENANT_PROOF_KEY="x" * 32):
+            sql = "".join(tenancy.provisioning("public"))
+            self.assertIn("VALUES (true, %s, %s)", sql)
+            for pad in tenancy.proof_parameters():
+                self.assertNotIn(pad.hex(), sql)
         for schema in ("a b", "x; DROP", "é", ""):
             with self.assertRaises(ValueError):
                 tenancy.provisioning(schema)

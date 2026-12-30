@@ -62,7 +62,13 @@ def open_isolation(sender=None, using="default", **_):
     if sender is not None and sender.label != "identity" or connections[using].in_atomic_block:
         return
     if _admin(f"SELECT to_regclass('{KEY_TABLE}') IS NOT NULL;").strip() == "t":
-        _admin("BEGIN;" + "".join(tenancy.provisioning("proof")) + "COMMIT;")
+        *setup, insert = tenancy.provisioning("proof")
+        # The guarded cluster uses psql on stdin. COPY data is separate from the logged query text.
+        inner, outer = tenancy.proof_parameters()
+        insert = insert.replace("VALUES (true, %s, %s)",
+                                "SELECT true, decode(i,'hex'), decode(o,'hex') FROM pg_temp.pads WHERE true")
+        _admin("BEGIN;" + "".join(setup) + "CREATE TEMP TABLE pads(i text, o text) ON COMMIT DROP;\n"
+               "COPY pg_temp.pads FROM STDIN;\n" + inner.hex() + "\t" + outer.hex() + "\n\\.\n" + insert + "COMMIT;")
 
 
 def enter(organization_id):

@@ -564,6 +564,7 @@ class IsolationEffects(Looks, TradeEffects):
             text = log.read().decode("utf-8", "replace")
         self.assertIn("must have no attributes and no members", text)  # This is the log of these attempts.
         self.assertIn(f"ALTER FUNCTION public.globiq_has_membership() OWNER TO {tenancy.RESOLVER}", text)
+        self.assertNotIn("INSERT INTO public.identity_tenantproofkey", text)
         for secret in (*pads, settings.TENANT_PROOF_KEY):
             self.assertFalse(secret in text, "The key is in the server log")
         self.assertEqual(self.context(self.worker).status_code, 200)
