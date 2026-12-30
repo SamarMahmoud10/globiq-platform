@@ -162,6 +162,11 @@ jobs:
           PYTHONPATH=apps/api/src "$RUNNER_TEMP/wp-m2-02/bin/python" -m unittest discover \
             -s tests/integration/vs001_session -v
 
+      - name: Run reviewer read route tests (no database)
+        run: |
+          PYTHONPATH=apps/api/src "$RUNNER_TEMP/wp-m2-02/bin/python" -m unittest discover \
+            -s tests/integration/stage09_reviewer_reads -v
+
       - name: Run product identity P0 cases and migration proof
         run: |
           printf 'Checkout %s; PR head %s\n' "$GITHUB_SHA" "$IDENTITY_HEAD"
