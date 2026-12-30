@@ -19,7 +19,7 @@ from globiq.platform.identity.membership.models import (
 )
 from isolation_effects import TenantEffects
 from membership_effects import ContextAnswers, EffectTime
-from sign_in_fixture import enrolled
+from sign_in_fixture import enrolled, enter
 from wp_m2_01 import MIGRATOR, RUNNER
 
 ACCOUNTS = ("synthetic-founder-a", "synthetic-founder-b", "synthetic-invitee", "synthetic-outsider")
@@ -204,12 +204,20 @@ class MembershipCases(unittest.TestCase):
         self.assertEqual(sorted([first.status_code, second.status_code]), [201, 409])
         member = Membership.objects.using(OWNER).get(user_id=self.member, status="ACTIVE")
         other = org_b if str(member.organization_id) == org_a else org_a
-        with self.cluster.connect(RUNNER) as runtime:
-            with self.assertRaises(errors.UniqueViolation) as failure:
-                runtime.execute(
-                    "INSERT INTO identity_membership(id,organization_id,user_id,status,role,revision) "
-                    "VALUES (gen_random_uuid(),%s,%s,'ACTIVE','VIEWER',1)", (other, self.member),
-                )
+        insert = ("INSERT INTO identity_membership(id,organization_id,user_id,status,role,revision) "
+                  "VALUES (gen_random_uuid(),%s,%s,'ACTIVE','VIEWER',1)")
+        # Without a proof RLS must win. Then prove only the losing organization on
+        # this same runtime connection to independently exercise the global constraint.
+        for proven, expected in ((False, errors.InsufficientPrivilege), (True, errors.UniqueViolation)):
+            with self.assertRaises(expected) as failure, transaction.atomic():
+                runtime = connections["default"].connection
+                self.assertEqual(runtime.execute("SELECT session_user, current_user").fetchone(), (RUNNER, RUNNER))
+                if proven:
+                    enter(other)
+                runtime.execute(insert, (other, self.member))
+            if not proven:
+                self.assertEqual(failure.exception.sqlstate, "42501")
+                self.assertIn("tenant_boundary", str(failure.exception))
         self.assertEqual(failure.exception.sqlstate, "23505")
         self.assertEqual(failure.exception.diag.constraint_name, "identity_one_active_membership")
         self.assertEqual(MembershipEvent.objects.using(OWNER).filter(action="ACCEPT").count(), 1)
