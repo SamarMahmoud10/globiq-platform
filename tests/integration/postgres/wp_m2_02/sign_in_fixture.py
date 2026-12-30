@@ -62,7 +62,7 @@ def open_isolation(sender=None, using="default", **_):
     if sender is not None and sender.label != "identity" or connections[using].in_atomic_block:
         return
     if _admin(f"SELECT to_regclass('{KEY_TABLE}') IS NOT NULL;").strip() == "t":
-        _admin(tenancy.provisioning("proof"))
+        _admin("BEGIN;" + "".join(tenancy.provisioning("proof")) + "COMMIT;")
 
 
 def enter(organization_id):

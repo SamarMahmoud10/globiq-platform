@@ -135,16 +135,19 @@ def invited_to(user_id, digest):
 
 
 def provisioning(schema):
-    """SQL for the database administrator, after the migrations and after each new key.
+    """Statements for the database administrator, after the migrations and after each new key.
 
-    It creates the resolver role when it is missing, gives it four tables to read and the functions that
-    answer the actor, and stores the pads of the key. No application role is a member of the resolver.
+    Send them one by one, in one transaction. The first ones create the resolver role when it is missing, and
+    give it four tables to read and the functions that answer the actor. No application role is a member of it.
+    The pads of the key are worth the key, and PostgreSQL may log a statement, above all one that fails. So the
+    last statement alone holds them. Before it, the logging of statements ends for this transaction. Only an
+    administrator may do that, so anyone else fails without sending the key.
     """
     if not schema.isidentifier() or not schema.isascii():
         raise ValueError("A plain schema name is required")
     key = _key().ljust(64, b"\0")
     inner, outer = (bytes(byte ^ mask for byte in key).hex() for mask in (0x36, 0x5C))
-    return f"""
+    return [f"""
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{RESOLVER}') THEN
                 CREATE ROLE {RESOLVER} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
@@ -155,14 +158,16 @@ def provisioning(schema):
                           WHERE '{RESOLVER}'::regrole IN (roleid, member)) THEN
                 RAISE EXCEPTION 'The resolver role must have no attributes and no members';
             END IF;
-        END $$;
+        END $$;""", f"""
         GRANT USAGE ON SCHEMA {schema} TO {RESOLVER};
         GRANT SELECT ON {schema}.identity_membership, {schema}.identity_organization, {schema}.identity_admingrant,
             {schema}.identity_invitation TO {RESOLVER};
         ALTER FUNCTION {schema}.globiq_own_memberships() OWNER TO {RESOLVER};
         ALTER FUNCTION {schema}.globiq_has_membership() OWNER TO {RESOLVER};
-        ALTER FUNCTION {schema}.globiq_own_invitation(text) OWNER TO {RESOLVER};
+        ALTER FUNCTION {schema}.globiq_own_invitation(text) OWNER TO {RESOLVER};""",
+        "SET LOCAL log_statement = 'none';", "SET LOCAL log_min_error_statement = 'panic';",
+        "SET LOCAL log_min_duration_statement = -1;", "SET LOCAL log_min_duration_sample = -1;",
+        "SET LOCAL log_transaction_sample_rate = 0;", f"""
         INSERT INTO {schema}.identity_tenantproofkey (singleton, inner_pad, outer_pad)
             VALUES (true, '\\x{inner}'::bytea, '\\x{outer}'::bytea)
-            ON CONFLICT (singleton) DO UPDATE SET inner_pad = EXCLUDED.inner_pad, outer_pad = EXCLUDED.outer_pad;
-    """
+            ON CONFLICT (singleton) DO UPDATE SET inner_pad = EXCLUDED.inner_pad, outer_pad = EXCLUDED.outer_pad;"""]

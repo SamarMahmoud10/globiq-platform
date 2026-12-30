@@ -7,6 +7,8 @@ exercises, so it runs with developer_postgres.py only.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import hashlib
+from io import StringIO
 import json
 import logging
 import secrets
@@ -14,6 +16,7 @@ from unittest import mock
 from uuid import UUID, uuid4
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import DatabaseError, connection, connections, transaction
 from django.test import override_settings
 import psycopg
@@ -519,6 +522,41 @@ class IsolationEffects(Looks, TradeEffects):
             self.assertEqual(self.worker.get(API + "trade-cases", secure=True).status_code, 503)
         finally:
             self.sql("ALTER FUNCTION globiq_own_memberships() OWNER TO " + tenancy.RESOLVER)
+        self.assertEqual(self.context(self.worker).status_code, 200)
+
+    def test_preparing_the_isolation_never_writes_the_key_to_the_server_log(self):
+        """Also when the wrong role tries, when the preparation is refused, and when the server logs every statement."""
+        key = hashlib.sha256(settings.TENANT_PROOF_KEY.encode()).digest().ljust(64, b"\0")
+        pads = [bytes(byte ^ mask for byte in key).hex() for mask in (0x36, 0x5C)]
+        start = self.SERVER_LOG.stat().st_size
+
+        def prepare():
+            call_command("provision_tenant_isolation", stdout=StringIO())
+
+        with self.assertRaises(DatabaseError):  # The application.
+            prepare()
+        saved = dict(connection.settings_dict)
+        connection.close()
+        connection.settings_dict.update({name: settings.DATABASES["custody"][name] for name in ("USER", "PASSWORD")},
+                                        OPTIONS={"options": "-c log_statement=all -c log_min_duration_statement=0"})
+        try:
+            self.sql(f"GRANT {tenancy.RESOLVER} TO {self.SCHEMA_OWNER}")
+            try:
+                with self.assertRaises(DatabaseError):
+                    prepare()
+            finally:
+                self.sql(f"REVOKE {tenancy.RESOLVER} FROM {self.SCHEMA_OWNER}")
+            prepare()
+        finally:
+            connection.close()
+            connection.settings_dict.update(saved)
+        with self.SERVER_LOG.open("rb") as log:
+            log.seek(start)
+            text = log.read().decode("utf-8", "replace")
+        self.assertIn("must have no attributes and no members", text)  # This is the log of these attempts.
+        self.assertIn(f"ALTER FUNCTION public.globiq_has_membership() OWNER TO {tenancy.RESOLVER}", text)
+        for secret in (*pads, settings.TENANT_PROOF_KEY):
+            self.assertFalse(secret in text, "The key is in the server log")
         self.assertEqual(self.context(self.worker).status_code, 200)
 
     def test_temporary_objects_of_the_application_open_nothing(self):

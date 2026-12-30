@@ -19,5 +19,6 @@ class Command(BaseCommand):
                 cursor.execute("DELETE FROM identity_tenantproofkey")
             else:
                 cursor.execute("SELECT current_schema()")
-                cursor.execute(tenancy.provisioning(cursor.fetchone()[0]))
+                for statement in tenancy.provisioning(cursor.fetchone()[0]):
+                    cursor.execute(statement)
         self.stdout.write("Tenant isolation is closed" if close else "Tenant isolation is ready")

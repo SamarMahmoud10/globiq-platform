@@ -198,7 +198,7 @@ def checks():
     print("LOCAL_DEVELOPER_CHECK: 36 account, concurrency and migration checks passed", flush=True)
 
 
-EXERCISES = 61
+EXERCISES = 62
 RUNTIME, SCHEMA_OWNER = "globiq_local_runtime", "globiq_local_schema_owner"
 # The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
 PROTECTED_GRANTS = f"""
@@ -298,6 +298,7 @@ def membership_suite():
     class Local:
         PEOPLE, CREDENTIAL = people, generated
         RUNTIME, SCHEMA_OWNER, PROTECTED_GRANTS = RUNTIME, SCHEMA_OWNER, PROTECTED_GRANTS
+        SERVER_LOG = local.STATE / "postgresql.log"
         owner = staticmethod(as_owner)
 
         def address(self, username):

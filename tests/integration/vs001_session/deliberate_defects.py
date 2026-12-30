@@ -95,6 +95,8 @@ DEFECTS = {  # name: (patches of (file, text, replacement), tests that must each
                              ["test_a_forged_changed_expired_or_replayed_proof_shows_nothing"]),
     "wrong key looks like no rows": ([(TENANCY, "if cursor.fetchone()[0] != str(subject):", "if False:")],
                                      ["test_a_missing_or_different_key_is_an_outage_and_not_an_empty_company"]),
+    "key written to the server log": ([(TENANCY, "SET LOCAL log_statement = 'none'", "SET LOCAL log_statement = 'all'")],
+                                      ["test_preparing_the_isolation_never_writes_the_key_to_the_server_log"]),
     "worker with a membership accepted": ([
         ("authorization/extraction_worker_authority.py", "            or tenancy.has_membership(actor)\n", "")],
         ["test_the_worker_keeps_its_guards_and_sees_its_own_company_only"]),
