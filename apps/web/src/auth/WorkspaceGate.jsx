@@ -23,9 +23,6 @@ import './WorkspaceGate.css'
 // Admin Grant. The dashboard pages still hold mock data, so this gate renders
 // NONE of them. Do not add an <Outlet /> here until a page reads real data that
 // its own API authorizes.
-//
-// GET /auth/context/ is not built on the server yet. Until it is, the context
-// read fails and the gate says that the workspace could not be loaded.
 // ------------------------------------------------------------
 
 const NOTICES = {
