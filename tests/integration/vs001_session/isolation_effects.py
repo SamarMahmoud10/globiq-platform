@@ -618,6 +618,27 @@ class IsolationEffects(Looks, TradeEffects):
         self.assertEqual(reply.status_code, 404)
         self.assertEqual(self.facts(), before)
 
+    def test_worker_custodian_can_lock_only_the_proven_company(self):
+        role = workers.CUSTODIAN
+        with self.owner() as owner:
+            owner.execute(f"CREATE ROLE {role} NOLOGIN NOINHERIT NOBYPASSRLS")
+            try:
+                owner.execute(f"GRANT SELECT ON identity_organization TO {role}")
+                owner.execute(f"GRANT SELECT (organization_id) ON identity_membership TO {role}")
+                with transaction.atomic(using="custody"), connections["custody"].cursor() as cursor:
+                    cursor.execute(f"SET LOCAL ROLE {role}")
+                    cursor.execute("SELECT current_user, has_table_privilege('identity_membership','SELECT'), "
+                                   "has_column_privilege('identity_membership','user_id','SELECT')")
+                    self.assertEqual(cursor.fetchone(), (role, False, False))
+                    with self.assertRaises(Denied):
+                        locked_org(UUID(self.org), using="custody")
+                    tenancy.enter(UUID(self.org), tenancy.Basis.CUSTODIAN, using="custody")
+                    self.assertEqual(str(locked_org(UUID(self.org), using="custody").pk), self.org)
+                    with self.assertRaises(Denied):
+                        locked_org(UUID(self.other_org), using="custody")
+            finally:
+                owner.execute(f"DROP OWNED BY {role}; DROP ROLE {role}")
+
     def test_the_worker_keeps_its_guards_and_sees_its_own_company_only(self):
         login, secret = "globiq_local_executor_login", secrets.token_urlsafe(24)
         with self.owner() as owner:

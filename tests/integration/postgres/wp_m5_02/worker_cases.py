@@ -269,6 +269,10 @@ class WorkerCases(unittest.TestCase):
 
     def test_service_identity_and_tenant_access_are_connection_bound(self):
         domestic, attempt = self.pending()
+        with self.source.intake.custodian(CUSTODIAN), connections["custody"].cursor() as cursor:
+            cursor.execute("SELECT attname FROM pg_attribute WHERE attrelid='proof.identity_membership'::regclass "
+                           "AND attnum > 0 AND NOT attisdropped AND has_column_privilege(attrelid, attnum, 'SELECT')")
+            self.assertEqual(cursor.fetchall(), [("organization_id",)])
         for call in (jobs.claim, lambda: jobs.reconcile(attempt), lambda: jobs.read_input(self.request)):
             with self.assertRaises(Denied):
                 call()
@@ -548,7 +552,9 @@ class WorkerCases(unittest.TestCase):
         if dispatch:
             config.update(supervisor=os.getpid(), hold=kill)
         else:
-            config["settings"].update({name: getattr(settings, name) for name in names})
+            # The trusted executor verifies its existing service principal inside RLS.
+            # Never send this material to the unprivileged dispatch process.
+            config["settings"].update({name: getattr(settings, name) for name in (*names, "TENANT_PROOF_KEY")})
         if lease:
             config["lease"] = {name: lease[name] for name in ("owner", "generation")}
         env = {"PATH": os.environ.get("PATH", ""), "GLOBIQ_ENV": "ci-synthetic"}
