@@ -35,11 +35,11 @@ class Created:
     projection: dict | None
 
 
-def locked_member(request, roles, action=None, paths=()):
+def locked_member(request, roles, action, paths=()):
     """The member who acts now, under the user and company locks. The caller still owns every other guard.
 
-    `action` is the approved name of the caller's operation. An operation without one keeps its owner
-    guards, and gets no eligibility and no scope.
+    `action` is the approved name of the caller's operation, with its data paths. A listed `InternalOperation`
+    has no paths: it keeps its owner guards, and gets no eligibility and no scope.
     """
     if not case_authority.enabled() or connection.vendor != "postgresql":
         raise Denied

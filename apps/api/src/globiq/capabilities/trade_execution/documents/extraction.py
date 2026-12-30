@@ -16,7 +16,7 @@ from ....platform.audit.models import AuditDecisionRecord
 from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_create_receipt, locked_receipt, record_applied
 from ....platform.authorization import case_authority, extraction_authority as rights
-from ....platform.authorization.enforcement import LINKED_CHANGE, READ
+from ....platform.authorization.enforcement import LINKED_CHANGE, READ, InternalOperation
 from ....platform.identity.membership.services import Denied, actor_now
 from ....platform.identity.services import session_digest
 from ..cases.services import UnresolvedIntent, locked_member
@@ -29,7 +29,7 @@ from .staging import CustodyUnavailable, extraction_enabled, read_extraction_sou
 
 
 @contextmanager
-def _scope(request, case_id, document_id, version_id, action=None, paths=()):
+def _scope(request, case_id, document_id, version_id, action, paths=()):
     if (not extraction_enabled() or not isinstance(request, HttpRequest)
             or any(type(ref) is not UUID for ref in (case_id, document_id, version_id))):
         raise Denied
@@ -176,7 +176,8 @@ def process(request, *, case_id, document_id, version_id, attempt_id, expected_r
     """Execute and accept only the fixed in-process producer. No result ingress."""
     if not positive_revision(expected_revision):
         raise Denied
-    with _scope(request, case_id, document_id, version_id) as (member, version):
+    with _scope(request, case_id, document_id, version_id,
+                InternalOperation.EXTRACTION_PROCESS) as (member, version):
         attempt = _attempt(version, attempt_id, member=member, lock=True)
         if AuditDecisionRecord.objects.filter(
             actor_id=member.user_id, organization_id=member.organization_id,

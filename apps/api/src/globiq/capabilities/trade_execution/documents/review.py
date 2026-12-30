@@ -13,7 +13,7 @@ from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import extraction_authority, review_authority as authority
 from ....platform.decision_qualification import services as reliance
-from ....platform.authorization.enforcement import LINKED_CHANGE, OwnerOperation
+from ....platform.authorization.enforcement import LINKED_CHANGE, InternalOperation, OwnerOperation
 from ....platform.identity.membership.models import Membership, Role
 from ....platform.identity.membership.services import Denied, locked_org, users_locked
 from ....platform.identity.models import AccountSecurity
@@ -62,7 +62,9 @@ class _Context:
 
 
 # The approved names of O20 and O21. The reviewer read has none and keeps its owner guards only.
-REGISTERED = {authority.PROPOSE: "correction.propose", authority.CONFIRM: "review.field.decide"}
+REGISTERED = {authority.PROPOSE: ("correction.propose", LINKED_CHANGE),
+              authority.CONFIRM: ("review.field.decide", LINKED_CHANGE),
+              authority.READ: (InternalOperation.FIELD_REVIEW_READ, ())}
 OWNER_OPERATIONS = {authority.PROPOSE: "O20", authority.CONFIRM: "O21"}
 
 
@@ -89,8 +91,7 @@ def _qualified(request, target, expected, attempt_revision, operation):
             if session is None:
                 raise Denied
             actor_id = session[1].user_id
-            named = REGISTERED.get(operation)
-            acting = OwnerOperation(request, named, LINKED_CHANGE if named else ())
+            acting = OwnerOperation(request, *REGISTERED[operation])
             member = acting_reviewer(acting, actor_id)
             key = (member.organization_id, target.case_id, target.document_id, target.version_id)
             preview = authority.qualified_facts(key, actor_id)
@@ -276,7 +277,7 @@ def _command(request, target, *, expected, attempt_revision, review_revision, ho
             ))
             right = ctx.right
             record_receipt(
-                request, REGISTERED[operation], OWNER_OPERATIONS[operation], applied,
+                request, REGISTERED[operation][0], OWNER_OPERATIONS[operation], applied,
                 Right.fact("review_authority", f"{right.actor.person_id}:{operation}:{right.field}", right.validity),
             )
         try:

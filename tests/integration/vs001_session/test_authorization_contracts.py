@@ -23,7 +23,8 @@ from test_session_routes import REPO, load  # Also prepares Django.
 from django.apps import apps  # noqa: E402
 from django.db import OperationalError  # noqa: E402
 from django.http import HttpResponse  # noqa: E402
-from django.test import RequestFactory, SimpleTestCase  # noqa: E402
+from django.test import RequestFactory, SimpleTestCase, override_settings  # noqa: E402
+from django.urls import get_resolver  # noqa: E402
 
 from globiq.capabilities.trade_execution.cases import views as case_views  # noqa: E402
 from globiq.platform.audit import evidence, refusals  # noqa: E402
@@ -41,6 +42,29 @@ from globiq.platform.identity.middleware import private  # noqa: E402
 INTERNAL = "contracts/internal/"
 ROLES = (None, "VIEWER", "CONTRIBUTOR", "REVIEWER")
 OPERATION = object()
+
+# Every public path and its view. The two paths marked closed always refuse (UnapprovedReadView).
+ROUTES = {
+    "auth/csrf/": "CsrfView",
+    "auth/login/": "LoginView",
+    "auth/session/": "CurrentSessionView",
+    "auth/logout/": "LogoutView",
+    "auth/context/": "CurrentContextView",
+    "membership/organizations/": "OrganizationsView",
+    "membership/organizations/<uuid:org_id>/invitations/": "InviteView",
+    "membership/invitations/accept/": "AcceptView",
+    "membership/organizations/<uuid:org_id>/members/<uuid:member_id>/role/": "RoleView",
+    "membership/organizations/<uuid:org_id>/members/<uuid:member_id>/status/": "StatusView",
+    "api/v1/trade-cases": "CasesView",
+    "api/v1/trade-cases/<uuid:case_id>": "CaseDetailView",
+    "api/v1/trade-cases/<uuid:case_id>/document-uploads": "UploadView",
+    "api/v1/document-uploads/<uuid:upload_id>/commit": "CommitView",
+    "api/v1/comparison-runs/<uuid:run_id>/revisions/<int:revision>/detail": "ComparisonDetailView",
+    "api/v1/comparison-runs/<uuid:run_id>/revisions/<int:revision>/lifecycle-summary": "ComparisonSummaryView",
+    "api/v1/findings/<uuid:finding_id>/revisions/<int:revision>": "FindingView",
+    "api/v1/trade-cases/<uuid:case_id>/documents/<uuid:document_id>/versions/<uuid:version_id>/metadata": "VersionMetadataView",  # Closed.
+    "api/v1/trade-cases/<uuid:case_id>/version-scope-links": "LinkStateView",  # Closed.
+}
 
 # Written by hand from the stories, and never derived from the product table.
 BOTH = """case.list case.create case.open document.history.read document.upload document.version.commit
@@ -366,13 +390,77 @@ class OneRun(SimpleTestCase):
         again.qualify()
         self.assertIsNot(again._scopes[DataPath.DATABASE_READ], issued)
 
-    def test_an_operation_without_an_approved_name_gets_no_scope(self):
-        operation = self.operation(resolved(), action=None, paths=())
-        operation.qualify()
-        self.assertEqual((operation.basis, operation._scopes), (None, {}))
-        for action, paths in ((None, enforcement.READ), ("case.open", ())):
-            with self.assertRaises(TypeError):
+    @override_settings(SYNTHETIC_ORG_BOOTSTRAP=True)
+    def test_a_listed_internal_operation_gets_no_scope(self):
+        for name in enforcement.InternalOperation:
+            operation = self.operation(resolved(), action=name, paths=())
+            operation.qualify()
+            self.assertEqual((operation.action, operation.basis, operation._scopes), (None, None, {}))
+        # A plain string cannot stand for a listed name, and nothing runs without a name.
+        for action, paths in ((None, ()), (None, enforcement.READ), ("case.open", ()), ("link.read", ()),
+                              (enforcement.InternalOperation.LINK_READ, enforcement.READ)):
+            with self.subTest(action=action), self.assertRaises(TypeError):
                 enforcement.OwnerOperation(SimpleNamespace(), action, paths)
+        with self.assertRaises(TypeError):
+            enforcement.OwnerOperation(SimpleNamespace())
+
+    def test_internal_operations_exist_in_the_synthetic_environment_only(self):
+        """Owner decision D6. A registered action does not depend on that setting."""
+        for value in (False, None, "yes"):
+            with override_settings(SYNTHETIC_ORG_BOOTSTRAP=value):
+                for name in enforcement.InternalOperation:
+                    with self.subTest(name=name, value=value), self.assertRaises(Denied):
+                        enforcement.OwnerOperation(SimpleNamespace(), name)
+                enforcement.OwnerOperation(SimpleNamespace(), "case.open", enforcement.READ)
+
+    def test_the_internal_operations_and_their_only_callers(self):
+        """The list is closed. A new entry, a second caller or a call without a name fails here."""
+        self.assertFalse({name.value for name in enforcement.InternalOperation} & set(ACTIONS))
+        used, unnamed = {}, []
+        for file in (REPO / "apps/api/src/globiq").rglob("*.py"):
+            where = file.parent.name if file.stem == "services" else file.stem
+            position = {"OwnerOperation": 1, "locked_member": 2}
+            if where in ("extraction", "provenance"):  # Their `_scope` hands the action on. Others share its name only.
+                position["_scope"] = 4
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                        and node.value.id == "InternalOperation"):
+                    used.setdefault(node.attr, []).append(where)
+                if isinstance(node, ast.Call):
+                    called = getattr(node.func, "id", getattr(node.func, "attr", None))
+                    if called == "_scope" and isinstance(node.func, ast.Attribute):
+                        continue  # `rights._scope` is the owner's scope of a grant.
+                    if called in position and not any(isinstance(arg, ast.Starred) for arg in node.args):
+                        action = [*node.args[position[called]:position[called] + 1],
+                                  *(word.value for word in node.keywords if word.arg == "action")]
+                        if not action or isinstance(action[0], ast.Constant) and action[0].value is None:
+                            unnamed.append((where, called, node.lineno))
+        self.assertEqual(unnamed, [])
+        self.assertEqual(used, {
+            "AUTHORIZATION_PORT": ["authorization"], "COMPARISON_RUN_QUALIFICATION": ["comparison"],
+            "EXTRACTION_PROCESS": ["extraction"], "FIELD_REVIEW_READ": ["review"], "LINK_READ": ["links"],
+            "RELIANCE_QUALIFICATION": ["decision_qualification"], "SCOPE_REVIEW_CONFIRM": ["scope_review"],
+            "SOURCE_READ": ["source_read"], "STORAGE_LIFECYCLE": ["storage_lifecycle"],
+            "VERSION_METADATA": ["provenance"],
+        })
+        self.assertEqual(set(used), set(enforcement.InternalOperation.__members__))
+
+    def test_the_routes_of_the_product(self):
+        """A route is public access. A new one must be added here on purpose, with its approved contract."""
+        def walk(patterns, prefix=""):
+            for item in patterns:
+                path = prefix + str(item.pattern)
+                yield from walk(item.url_patterns, path) if hasattr(item, "url_patterns") else ((path, item.callback),)
+
+        found = {path: getattr(callback, "cls", callback).__name__ for path, callback in walk(get_resolver().url_patterns)}
+        self.assertEqual(found, ROUTES)
+        # No view reaches an unregistered operation. The finding read qualifies its run inside its own registered action.
+        for file in (REPO / "apps/api/src/globiq").rglob("views.py"):
+            names = {getattr(node, "id", getattr(node, "attr", None)) for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))}
+            self.assertFalse(names & {
+                "InternalOperation", "OwnerOperation", "AuthorizationPort", "process", "metadata", "scope_review", "source_read",
+                "open_verified_source", "storage_lifecycle", "link_services", "qualify_finding_run", "evaluate",
+            }, file)
 
     def test_the_actions_that_the_product_binds(self):
         """The names are constants of the owners. A new binding must be added here on purpose."""

@@ -18,7 +18,7 @@ from ....platform.audit.services import AppliedDecision, Unavailable, locked_rec
 from ....platform.authorization import case_authority, comparison_authority as authority
 from ....platform.authorization import comparison_projection_authority
 from ....platform.authorization import link_authority, recheck_authority, scope_review_authority
-from ....platform.authorization.enforcement import LINKED_CHANGE, OwnerOperation
+from ....platform.authorization.enforcement import LINKED_CHANGE, InternalOperation, OwnerOperation
 from ....platform.authorization.review_authority import PersonBinding, Validity
 from ....platform.identity.membership.services import Denied
 from ....platform.identity.services import resolve
@@ -413,7 +413,9 @@ def qualify_finding_run(request, run_id, revision):
     if connection.vendor != "postgresql" or not connection.in_atomic_block:
         raise Unavailable("Owning PostgreSQL transaction required")
     run = ComparisonRun.objects.select_related("link").filter(
-        pk=run_id, revision=revision, organization_id=OwnerOperation(request).qualify().organization_id,
+        pk=run_id, revision=revision, organization_id=OwnerOperation(
+            request, InternalOperation.COMPARISON_RUN_QUALIFICATION,
+        ).qualify().organization_id,
     ).first()
     if run is None:
         raise Denied

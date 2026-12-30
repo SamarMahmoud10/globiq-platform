@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from ..identity.membership.models import Role
 from ..identity.membership.services import Denied, locked_org, users_locked
-from .enforcement import OwnerOperation
+from .enforcement import InternalOperation, OwnerOperation
 from .policy import Action, PROJECTIONS, Purpose
 from .ports import Decision, Qualification, ResourceOwner, Result, Revisions, RightUse, Unavailable
 from .projections import project
@@ -69,7 +69,7 @@ class AuthorizationPort:
             return Result(Decision.UNKNOWN, "dependency_unavailable")
 
     def _read(self, request, action, case_id, resource_id, expected):
-        operation = OwnerOperation(request)
+        operation = OwnerOperation(request, InternalOperation.AUTHORIZATION_PORT)
         actor_id = operation.qualify().user_id
         users_locked(actor_id)
         membership = operation.member((None, *Role.values))

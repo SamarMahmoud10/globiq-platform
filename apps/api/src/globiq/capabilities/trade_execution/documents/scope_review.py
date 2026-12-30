@@ -11,7 +11,7 @@ from ....platform.audit.intents import Intent, IntentConflict, positive_revision
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import extraction_authority, scope_review_authority as authority
 from ....platform.decision_qualification import services as reliance
-from ....platform.authorization.enforcement import OwnerOperation
+from ....platform.authorization.enforcement import InternalOperation, OwnerOperation
 from ....platform.identity.membership.services import Denied, locked_org, users_locked
 from ....platform.identity.services import independent_people, resolve
 from ..cases.services import UnresolvedIntent
@@ -198,8 +198,7 @@ def confirm(request, target, *, expected, candidate_ids, key, reconcile_only=Fal
             if session is None:
                 raise Denied
             actor_id = session[1].user_id
-            # The registry names no action for this operation, so it adds the trusted context only.
-            acting = OwnerOperation(request)
+            acting = OwnerOperation(request, InternalOperation.SCOPE_REVIEW_CONFIRM)
             member = acting_reviewer(acting, actor_id)
             scope = {"organization_id": member.organization_id, "case_id": target.case_id,
                      "document_id": target.document_id, "version_id": target.version_id}

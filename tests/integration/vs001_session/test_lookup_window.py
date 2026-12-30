@@ -15,7 +15,7 @@ import test_session_routes  # noqa: F401 - prepares Django.
 
 from django.db import OperationalError  # noqa: E402
 from django.http import HttpRequest  # noqa: E402
-from django.test import SimpleTestCase  # noqa: E402
+from django.test import SimpleTestCase, override_settings  # noqa: E402
 
 from globiq.capabilities.trade_execution.comparison import projection_queries  # noqa: E402
 from globiq.capabilities.trade_execution.documents import provenance  # noqa: E402
@@ -86,6 +86,7 @@ class Window(SimpleTestCase):
         for run in (metadata, claim):
             self.assertReported(run, (provenance, "locked_member"))
 
+    @override_settings(SYNTHETIC_ORG_BOOTSTRAP=True)  # The link read is a listed internal operation.
     def test_link_read(self):
         pair = links.Pair(*(uuid4() for _ in range(5)))
         member = SimpleNamespace(organization_id=uuid4(), pk=uuid4(), revision=1, user_id=1)

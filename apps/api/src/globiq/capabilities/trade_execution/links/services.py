@@ -15,7 +15,7 @@ from ....platform.audit.models import CommittedIntent
 from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import extraction_authority, link_authority as rights, scope_review_authority as review
-from ....platform.authorization.enforcement import LINKED_CHANGE, OwnerOperation
+from ....platform.authorization.enforcement import LINKED_CHANGE, InternalOperation, OwnerOperation
 from ....platform.decision_qualification import services as reliance
 from ....platform.identity.membership.services import Denied, locked_org, users_locked
 from ....platform.identity.services import resolve
@@ -140,7 +140,8 @@ def _acting(request, action, profile, registered=None):
     if not profile.permits(action):
         raise Denied
     actor = _session(request)
-    acting = OwnerOperation(request, registered, LINKED_CHANGE if registered else ())
+    acting = (OwnerOperation(request, registered, LINKED_CHANGE) if registered
+              else OwnerOperation(request, InternalOperation.LINK_READ))
     return actor, acting, acting_reviewer(acting, actor.user_id)
 
 

@@ -16,7 +16,7 @@ from ....platform.audit.models import CommittedIntent
 from ....platform.audit.evidence import Right, record_receipt
 from ....platform.audit.services import AppliedDecision, Unavailable, locked_receipt, record_applied
 from ....platform.authorization import case_authority, document_read_authority, provenance_authority as rights
-from ....platform.authorization.enforcement import LINKED_CHANGE
+from ....platform.authorization.enforcement import LINKED_CHANGE, InternalOperation
 from ....platform.identity.membership.models import Membership
 from ....platform.identity.membership.services import Denied, actor_now
 from ..cases.services import UnresolvedIntent, locked_member
@@ -48,7 +48,7 @@ def _history(version):
 
 
 @contextmanager
-def _scope(request, case_id, document_id, version_id, action=None, paths=()):
+def _scope(request, case_id, document_id, version_id, action, paths=()):
     if (not rights.enabled() or not isinstance(request, HttpRequest)
             or any(type(ref) is not UUID for ref in (case_id, document_id, version_id))):
         raise Denied
@@ -178,7 +178,8 @@ def _qualify_observation(request, member, version):
 
 def metadata(request, *, case_id, document_id, version_id):
     """Return a current, rights-filtered observation without handing off source bytes."""
-    with _scope(request, case_id, document_id, version_id) as (member, version):
+    with _scope(request, case_id, document_id, version_id,
+                InternalOperation.VERSION_METADATA) as (member, version):
         with private_lookup():
             decisions = _qualify_observation(request, member, version)
         # This read owns the same user/org lock boundary as M3-03. Reuse its
