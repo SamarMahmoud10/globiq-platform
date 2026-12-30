@@ -12,7 +12,7 @@ Contract: IC-EP04-072. Results: [closing record](vs-001-backend-closing.md).
 * A refused try leaves a small signal without the item or company that was asked for. If the signal is lost, the refusal stays the same and the loss is counted and logged.
 * `evidence.verify` answers one record to an appointed reader. **Nobody is appointed and it has no route.** A record that does not match its effect is `UNKNOWN`, is reported, and is never repaired.
 
-Fourteen operations write evidence. `review.hold.resolve` (O34) has no kept policy on purpose, because its owner contract is held.
+Fourteen operations are wired to write evidence. **Seven ran on PostgreSQL, locally:** case creation, document upload, version commit, invitation, role change, suspension and removal. **Seven have not run with it yet:** provenance amendment, extraction request, correction proposal, comparison request, comparison recheck, field review and link confirmation. They wait for hosted CI. `review.hold.resolve` (O34) has no kept policy on purpose, because its owner contract is held.
 
 ## When the answer to a change is lost
 
@@ -27,6 +27,7 @@ A 503 or a broken connection after a change does not say whether it was applied.
 
 * `python manage.py expire_refusal_signals` deletes signals older than 30 days. Run it daily with a maintenance role. The application role cannot do it.
 * Watch the log for "Required authorization evidence was not kept", "Authorization evidence does not match its effect" and "A refusal signal was lost".
+* Migration 0019 keeps the present state of every existing membership as its first version, so existing members can work right after the upgrade.
 * Reversal of 0019 is refused while evidence exists.
 
 ## Outstanding gates
