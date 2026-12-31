@@ -167,6 +167,8 @@ def seed(restricted=True):
     ):
         sys.exit("An earlier seed did not finish, or its accounts.json is missing. Start again with an empty "
                  "database (identity_server.py: --reset).")
+    if "contexts" in (stored or {}) and not FounderBootstrap.objects.exists():
+        sys.exit("This accounts.json belongs to another or an earlier database. Move it away first.")
     if stored is None:
         generated = secrets.token_urlsafe(18)
         stored = {"password": generated}

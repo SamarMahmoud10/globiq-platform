@@ -109,16 +109,19 @@ class Environment:
                                                     f"'{self.passwords[login]}';").check_returncode()
 
     def prepare(self):
-        """Steps 2 to 5 of the guide."""
+        """Steps 2 to 4 of the guide."""
         for login, command in (("owner", ("migrate", "--no-input")), ("admin", ("provision_tenant_isolation",))):
             done = self.manage(login, *command)
             if done.returncode:
                 raise AssertionError(f"{command}: {done.stderr}")
         self.must("owner", "scripts/dev/shared_environment.py", "grant")
-        return self.seed()
 
     def seed(self):
         return self.must("owner", "scripts/dev/shared_environment.py", "seed", "--state", self.state)
+
+    def refused_seed(self, state, reason):
+        done = self.run("owner", "scripts/dev/shared_environment.py", "seed", "--state", state)
+        return done.returncode != 0 and reason in done.stderr
 
     @contextmanager
     def application(self, login="app", **changes):
@@ -214,6 +217,15 @@ def smoke(environment, site, folder, **changes):
                                environment.state / "accounts.json", "--ca-file", certificate)
 
 
+def outage(environment, stop_database):
+    """The database goes away under a running application."""
+    with environment.application() as port:
+        check(probe(port, "/health/ready")[0] == 200, "ready before the outage")
+        stop_database()
+        check(probe(port, "/health/ready")[0] == 503, "not ready without the database")
+        check(probe(port, "/health/live")[0] == 200, "alive without the database")
+
+
 def rehearse(folder, site, db_port, admin_password):
     development = Environment("development", folder, db_port, admin_password)
     staging = Environment("staging", folder, db_port, admin_password)
@@ -239,6 +251,7 @@ def rehearse(folder, site, db_port, admin_password):
                             DJANGO_SETTINGS_MODULE="globiq.config.shared_synthetic")
     check(limit.stdout.strip() == "55s", f"a transaction of the application ends before its tenant proof {limit.stderr[-300:]}")
     development.prepare()
+    development.seed()
     accounts = (development.state / "accounts.json").read_bytes()
     check(json.loads(accounts)["contexts"]["dina@example.test"]["status"] == 200, "no local-only rule for dina")
 
@@ -249,8 +262,10 @@ def rehearse(folder, site, db_port, admin_password):
     development.must("owner", "scripts/dev/shared_environment.py", "grant")
     check(before == development.psql("-Atc", counts, database=development.database).stdout
           and accounts == (development.state / "accounts.json").read_bytes(), f"a second seed changes nothing: {before.strip()}")
-    other = development.run("owner", "scripts/dev/shared_environment.py", "seed", "--state", folder / "other")
-    check(other.returncode != 0 and "accounts.json is missing" in other.stderr, "a seed without its accounts file stops")
+    check(development.refused_seed(folder / "other", "accounts.json is missing"), "a seed without its accounts file stops")
+    (folder / "partial").mkdir()
+    (folder / "partial/accounts.json").write_text(json.dumps({"password": json.loads(accounts)["password"]}), encoding="utf-8")
+    check(development.refused_seed(folder / "partial", "did not finish"), "an interrupted seed stops")
     check(development.run("app", "scripts/dev/shared_environment.py", "seed", "--state", folder / "x").returncode != 0,
           "the application cannot seed")
     check(json.loads(accounts)["password"] not in development.seed(), "the seed does not print the password")
@@ -285,6 +300,8 @@ def rehearse(folder, site, db_port, admin_password):
                                        "has_database_privilege('globiq_development_app', 'globiq_staging', 'CONNECT')")
     check(crossed.stdout.strip() == "f|f", "no application role can connect to the other environment")
     staging.prepare()
+    check(staging.refused_seed(development.state, "belongs to another"), "a seed with the file of the other environment stops")
+    staging.seed()
     done = smoke(staging, site, folder)
     check(done.returncode == 0, f"smoke of the second environment: {done.stdout.strip()} {done.stderr.strip()}")
 
@@ -294,16 +311,24 @@ def rehearse(folder, site, db_port, admin_password):
         check("being accessed by other users" in development.psql(*drop).stderr, "a reset needs a stopped application")
     time.sleep(1)
     check(development.psql(*drop).returncode == 0, "the reset removes the one database")
-    (development.state / "accounts.json").unlink()
     development.create()
     development.prepare()
+    check(development.refused_seed(development.state, "belongs to another"), "a reset needs a new accounts file")
+    check(development.psql("-Atc", "SELECT count(*) FROM auth_user", database=development.database).stdout.strip() == "0",
+          "the refused seed created nobody")
+    (development.state / "accounts.json").unlink()
+    development.seed()
     done = smoke(development, site, folder)
     check(done.returncode == 0 and accounts != (development.state / "accounts.json").read_bytes(),
           f"smoke after the reset, with a new password: {done.stdout.strip()} {done.stderr.strip()}")
     done = smoke(staging, site, folder)
     check(done.returncode == 0, f"the reset did not touch the other environment {done.stderr.strip()}")
 
-    known = [value for item in (development, staging) for value in
+    return development, staging
+
+
+def no_secret_in_the_log(folder, *environments):
+    known = [value for item in environments for value in
              (*item.passwords.values(), item.shared["GLOBIQ_SECRET_KEY"], item.shared["GLOBIQ_TENANT_PROOF_KEY"],
               json.loads((item.state / "accounts.json").read_text())["password"])]
     logs = "".join(path.read_text(encoding="utf-8", errors="replace") for path in folder.glob("*-app.log"))
@@ -326,9 +351,13 @@ def main():
                         f"-p {port} -c listen_addresses=127.0.0.1 -c unix_socket_directories=", "start"],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            rehearse(folder, site, port, password)
+            environments = rehearse(folder, site, port, password)
+            outage(environments[0], lambda: subprocess.run([*control, "-m", "fast", "stop"], check=True,
+                                                           stdout=subprocess.DEVNULL))
+            no_secret_in_the_log(folder, *environments)
         finally:
-            subprocess.run([*control, "-m", "immediate", "stop"], check=False, stdout=subprocess.DEVNULL)
+            subprocess.run([*control, "-m", "immediate", "stop"], check=False, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
     print(f"LOCAL_DEVELOPER_CHECK: {passed} checks of the shared environment passed")
 
 

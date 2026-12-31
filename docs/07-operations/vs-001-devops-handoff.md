@@ -15,7 +15,7 @@ browser -> web server (HTTPS) -> built files of apps/web
 
 | Part | Needs |
 | --- | --- |
-| API | CPython 3.12 (CI) or 3.13, and `apps/api/requirements.lock` |
+| API | CPython 3.12 on Linux x86_64, as in CI, and `apps/api/requirements.lock`. The lock holds no wheels for other Linux builds |
 | Web app | Node 22 (`apps/web/.nvmrc`) to build. Static files afterwards |
 | Database | PostgreSQL 17, one server for each environment if possible. No Redis, queue, object storage or worker |
 
@@ -33,12 +33,12 @@ GLOBIQ_DB_HOST=
 GLOBIQ_DB_PORT=
 GLOBIQ_DB_USER=            # globiq_development_app or globiq_staging_app for the application
 GLOBIQ_DB_PASSWORD=
-GLOBIQ_DB_SSLROOTCERT=     # needed unless the database is on 127.0.0.1: a CA file, or system
+GLOBIQ_DB_SSLROOTCERT=     # the CA file of the database. Needed unless the database is on 127.0.0.1
 ```
 
 * Create a key with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 * The database name follows from `GLOBIQ_ENV`: `globiq_development` or `globiq_staging`. It cannot be set, so one environment cannot use the other's database by mistake.
-* Over a network the database connection must use TLS with a verified name.
+* Over a network the database connection must use TLS with a verified name. The rehearsal used `127.0.0.1` without TLS, so test this connection first.
 * Do not set `PGHOSTADDR`, `PGSERVICE`, `PGSERVICEFILE`, `PGOPTIONS`, or any `GLOBIQ_*_AUTHORITY_KEY`. The process refuses them.
 * A new `GLOBIQ_SECRET_KEY` ends every session. A new `GLOBIQ_TENANT_PROOF_KEY` needs step 3 of section 4 again, and every private read answers 503 until then.
 
@@ -136,7 +136,7 @@ location / {
 
 1. Stop the application of that environment.
 2. As the administrator: `psql -X -h <host> -U <administrator> -d postgres -c 'DROP DATABASE globiq_development'`. PostgreSQL refuses while the application is connected. Never add `FORCE`. Check the name first: it cannot be undone.
-3. Move the old `accounts.json` away, then repeat section 4. The two logins and their passwords stay, so skip `\password`.
+3. Move the old `accounts.json` away. The seed refuses a file of another or an earlier database. Then repeat section 4. The two logins and their passwords stay, so skip `\password`.
 
 ## 7. Checks
 
