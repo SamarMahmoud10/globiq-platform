@@ -168,7 +168,8 @@ def seed(restricted=True):
         sys.exit("An earlier seed did not finish, or its accounts.json is missing. Start again with an empty "
                  "database (identity_server.py: --reset).")
     if stored is None:
-        stored = {"password": secrets.token_urlsafe(18)}
+        generated = secrets.token_urlsafe(18)
+        stored = {"password": generated}
         path.write_text(json.dumps(stored), encoding="utf-8")
     provision(stored)
     ids = {key.split("@")[0]: user_id for key, user_id in
