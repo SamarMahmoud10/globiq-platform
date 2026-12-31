@@ -40,15 +40,13 @@ jobs:
       - name: Start
         run: docker compose up -d
 
-      - name: Sign in through Caddy
+      - name: Smoke test through Caddy
         run: |
-          for i in $(seq 30); do
-            curl -skf https://localhost/auth/csrf/ -o /dev/null && break
-            sleep 2
-          done
+          for i in $(seq 30); do curl -skf https://localhost/auth/csrf/ -o /dev/null && break; sleep 2; done
           docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
           docker compose run --rm --no-deps -T setup cat /seed/accounts.json > "$RUNNER_TEMP/accounts.json"
-          SSL_CERT_FILE="$RUNNER_TEMP/root.crt" python3 smoke.py https://localhost "$RUNNER_TEMP/accounts.json"
+          python3 ../../scripts/dev/shared_smoke.py --origin https://localhost \
+            --accounts "$RUNNER_TEMP/accounts.json" --ca-file "$RUNNER_TEMP/root.crt"
 
       - name: Logs on failure
         if: failure()
