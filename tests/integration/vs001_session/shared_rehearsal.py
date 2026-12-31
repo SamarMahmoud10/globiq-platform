@@ -2,14 +2,16 @@
 
     python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist
 
-It runs the documented steps as separate processes, each with its own database login, starts the application as the
-restricted role, and drives it with shared_smoke.py through a real TLS connection. A small proxy here plays the web
-server of the environment, with the routes and headers of the guide. The WSGI server is the development class of Django,
-in place of the server that the environment will use. It never connects to a supplied database.
+It runs the documented steps as separate processes, each with its own database login, starts the application with
+Waitress as the restricted role, and drives it with shared_smoke.py through a real TLS connection. A small proxy here
+plays the web server of the environment, with the routes and headers of the guide. It never connects to a supplied
+database. The two parts are independent, each with its own cluster, so they can run at the same time: --part environment
+(preparation, seed, reset) and --part server (Waitress, forwarded headers, the five routes in detail).
 
 LOCAL_DEVELOPER_CHECK, not product evidence. It proves nothing about a real proxy, network, TLS to PostgreSQL or host.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +21,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import subprocess
@@ -30,19 +33,13 @@ import time
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/dev"))
 import identity_server as local
+import live_smoke
+import shared_smoke
 
 PYTHON, ADMIN = sys.executable, "rehearsal_admin"
-SERVER = """
-import sys
-from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
-from globiq.config.wsgi import application
-class Quiet(WSGIRequestHandler):
-    def log_message(self, *args): pass
-server = ThreadedWSGIServer(("127.0.0.1", int(sys.argv[1])), Quiet)
-server.set_app(application)
-print("listening", flush=True)
-server.serve_forever()
-"""
+WAITRESS = shutil.which("waitress-serve", path=str(Path(PYTHON).parent))
+# The command of the guide. No --trusted-proxy: the application itself decides whom to believe, by the real peer.
+SERVE = ("--threads=8", "--no-clear-untrusted-proxy-headers", "globiq.config.wsgi:application")
 API = re.compile(r"^/auth/(csrf|login|session|logout|context)/$")
 passed = 0
 
@@ -126,16 +123,33 @@ class Environment:
     @contextmanager
     def application(self, login="app", **changes):
         port, log = free_port(), open(self.state.parent / f"{self.name}-app.log", "ab")
-        process = subprocess.Popen([PYTHON, "-c", SERVER, str(port)], cwd=ROOT, stdout=subprocess.PIPE, stderr=log,
+        process = subprocess.Popen([WAITRESS, f"--listen=127.0.0.1:{port}", *SERVE], cwd=ROOT, stdout=log, stderr=log,
                                    env=self.variables(login, **changes))
         try:
-            started = process.stdout.readline().strip() == b"listening"
-            yield port if started else None
+            yield port if listening(process, port) else None
         finally:
-            process.kill()
-            process.wait()
-            process.stdout.close()
+            stop(process)
             log.close()
+
+
+def listening(process, port):
+    """False when the process ended by itself. The application is loaded before Waitress listens."""
+    deadline = time.monotonic() + 60
+    while process.poll() is None:
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", port)) == 0:
+                return True
+        if time.monotonic() > deadline:
+            raise AssertionError("Waitress neither listens nor ends")
+        time.sleep(0.2)
+    return False
+
+
+def stop(process):
+    if os.name == "nt" and process.poll() is None:  # waitress-serve.exe starts Python as a child.
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], check=False, capture_output=True)
+    process.kill()
+    process.wait()
 
 
 def probe(port, path, host="localhost", method="GET"):
@@ -215,6 +229,70 @@ def smoke(environment, site, folder, **changes):
     with environment.application(**changes) as port, web_server(site, port, folder) as (origin, certificate):
         return environment.run("app", "scripts/dev/shared_smoke.py", "--origin", origin, "--accounts",
                                environment.state / "accounts.json", "--ca-file", certificate)
+
+
+def answer(port, *headers, peer="127.0.0.1"):
+    """The status of a session read that reaches Waitress from this peer address with exactly these headers."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30, source_address=(peer, 0))
+    connection.putrequest("GET", "/auth/session/", skip_host=True)
+    for name, value in (("Host", "localhost"), *headers):
+        connection.putheader(name, value)
+    connection.endheaders()
+    status = connection.getresponse().status
+    connection.close()
+    return status
+
+
+def serve(folder, site, db_port, admin_password):
+    """Waitress in front of the application: what it listens on, whom the application believes, and the five routes."""
+    environment = Environment("development", folder, db_port, admin_password)
+    environment.create()
+    environment.prepare()
+    environment.seed()
+    https = ("X-Forwarded-Proto", "https")
+    with environment.application() as port:
+        for path in ("live", "ready"):
+            done = subprocess.run([local.program("curl"), "-s", "-w", " %{http_code}", "-H", "Host: localhost",
+                                   f"http://127.0.0.1:{port}/health/{path}"], capture_output=True, text=True)
+            check(done.stdout == '{"status": "ok"} 200', f"the documented probe {path}: {done.stdout}")
+        outside = {item[4][0] for item in socket.getaddrinfo(socket.gethostname(), port, socket.AF_INET)} - {"127.0.0.1"}
+        for address in outside:
+            with socket.socket() as sock:
+                sock.settimeout(3)
+                check(sock.connect_ex((address, port)) != 0, "Waitress does not listen on the network")
+        # 401 is an answer over HTTPS. 301 sends the caller to HTTPS, so its header was not believed.
+        check(answer(port, https) == 401, "HTTPS as the trusted proxy reports it")
+        check(answer(port) == answer(port, ("X-Forwarded-Proto", "http")) == 301, "no HTTPS without the proxy's word")
+        for label, *forged in (
+            ("the protocol", https), ("a trusted client address", https, ("X-Forwarded-For", "127.0.0.1")),
+            ("the Forwarded header", https, ("Forwarded", "for=127.0.0.1;proto=https")),
+        ):
+            check(answer(port, *forged, peer="127.0.0.2") == 301, f"another peer cannot forge {label}")
+        check(answer(port, ("X_Forwarded_Proto", "https")) == 301, "an underscore is not the header of the proxy")
+        check(answer(port, ("Forwarded", "proto=https")) == 301, "the Forwarded header is never believed")
+        check(answer(port, https, https) == 301, "a repeated protocol is discarded")
+
+        done = subprocess.run([PYTHON, "-c", "import sys, live_smoke; from pathlib import Path; "
+                               "live_smoke.main(Path(sys.argv[1]), int(sys.argv[2]))", str(environment.state), str(port)],
+                              cwd=Path(__file__).parent, capture_output=True, text=True)
+        check(done.returncode == 0, f"the five routes in detail: {done.stdout.strip()} {done.stderr.strip()}")
+
+        # One client behind the proxy writes another address on the left each time. The proxy's own entry counts.
+        def guess(number):
+            person = live_smoke.Browser(port, f"203.0.113.{number}, 198.51.100.7")
+            return person.login(f"nobody-{secrets.token_hex(6)}@example.test", "wrong")[0]
+
+        with ThreadPoolExecutor(8) as pool:
+            counted = list(pool.map(guess, range(1, 56)))
+        check((counted.count(401), counted.count(429)) == (50, 5), "a forged client address does not avoid the limit")
+
+        with web_server(site, port, folder) as (origin, certificate):
+            person = shared_smoke.Browser(origin, ssl.create_default_context(cafile=certificate))
+            forged = {"X-Forwarded-Proto": "http", "X-Forwarded-For": "127.0.0.1", "Forwarded": "proto=http"}
+            check(person.api("GET", "/auth/csrf/", None, forged)[0] == 200, "the web server replaces forged headers")
+    done = smoke(environment, site, folder)
+    check(done.returncode == 0, f"smoke through HTTPS and Waitress: {done.stdout.strip()} {done.stderr.strip()}")
+    no_secret_in_the_log(folder, environment)
 
 
 def outage(environment, stop_database):
@@ -338,9 +416,19 @@ def no_secret_in_the_log(folder, *environments):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--site", type=Path, required=True, help="the output of `npm run build`")
-    site = parser.parse_args().site.resolve()
+    parser.add_argument("--part", choices=("environment", "server"), help="only one of the two parts")
+    args = parser.parse_args()
+    site = args.site.resolve()
     if not (site / "index.html").is_file():
         parser.error("--site has no index.html")
+    if WAITRESS is None:
+        parser.error("Run it with a Python environment that has apps/api/requirements.lock: waitress-serve is missing")
+    for part in (args.part,) if args.part else ("environment", "server"):
+        cluster(part, site)
+    print(f"LOCAL_DEVELOPER_CHECK: {passed} checks of the shared environment passed")
+
+
+def cluster(part, site):
     with TemporaryDirectory(prefix="vs001-shared-", ignore_cleanup_errors=True) as name:
         folder, port, password = Path(name), free_port(), secrets.token_urlsafe(24)
         (folder / "admin").write_text(password, encoding="ascii")
@@ -351,14 +439,16 @@ def main():
                         f"-p {port} -c listen_addresses=127.0.0.1 -c unix_socket_directories=", "start"],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            environments = rehearse(folder, site, port, password)
-            outage(environments[0], lambda: subprocess.run([*control, "-m", "fast", "stop"], check=True,
-                                                           stdout=subprocess.DEVNULL))
-            no_secret_in_the_log(folder, *environments)
+            if part == "server":
+                serve(folder, site, port, password)
+            else:
+                environments = rehearse(folder, site, port, password)
+                outage(environments[0], lambda: subprocess.run([*control, "-m", "fast", "stop"], check=True,
+                                                               stdout=subprocess.DEVNULL))
+                no_secret_in_the_log(folder, *environments)
         finally:
             subprocess.run([*control, "-m", "immediate", "stop"], check=False, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
-    print(f"LOCAL_DEVELOPER_CHECK: {passed} checks of the shared environment passed")
 
 
 if __name__ == "__main__":
