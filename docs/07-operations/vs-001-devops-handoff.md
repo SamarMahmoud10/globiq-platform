@@ -31,7 +31,7 @@ GLOBIQ_DB_HOST=
 GLOBIQ_DB_PORT=
 GLOBIQ_DB_USER=            # globiq_development_app or globiq_staging_app for the application
 GLOBIQ_DB_PASSWORD=
-GLOBIQ_DB_SSLROOTCERT=     # the CA file of the database. Needed unless the database is on 127.0.0.1
+GLOBIQ_DB_SSLROOTCERT=     # the CA file of the database. Required for a remote database. Loopback IPs and localhost use plain TCP
 ```
 
 * Create a key with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
@@ -43,12 +43,13 @@ GLOBIQ_DB_SSLROOTCERT=     # the CA file of the database. Needed unless the data
 ## 3. Build and start
 
 ```sh
-# API
-python -m venv /opt/globiq/venv
+# API. Run from the repository root. Use the same activated environment for sections 4, 7 and 8.
+python3.12 -m venv /opt/globiq/venv
+. /opt/globiq/venv/bin/activate
 /opt/globiq/venv/bin/pip install --require-hashes --no-deps --only-binary :all: -r apps/api/requirements.lock
 
 # Web app. Set no VITE_ variable: everything is on the same origin.
-cd apps/web && npm ci && npm test && npm run build      # the result is apps/web/dist
+(cd apps/web && npm ci && npm test && npm run build)      # the result is apps/web/dist
 
 # Start, from the repository root, with the variables of section 2
 PYTHONPATH=apps/api/src /opt/globiq/venv/bin/waitress-serve --listen=127.0.0.1:8000 --threads=8 \
@@ -61,14 +62,18 @@ The server is Waitress 3.0.2, chosen by the owner for these synthetic environmen
 
 * **Never publish Waitress.** It speaks plain HTTP. Listen on `127.0.0.1`, or on a private address that only our own web server can reach. Not on `0.0.0.0`, and not on a Unix socket: that reports no peer address.
 * Keep `--no-clear-untrusted-proxy-headers`, and set **no** `--trusted-proxy`. The application compares the real peer address with `GLOBIQ_TRUSTED_PROXIES` and ignores forwarded headers from everybody else. By default Waitress removes these headers, and every request would be redirected to HTTPS again. With `--trusted-proxy` it could replace the peer address that this check needs.
+* For a same-host proxy set `GLOBIQ_TRUSTED_PROXIES=127.0.0.1/32` and isolate the host from untrusted local processes. Loopback identifies the host, not the individual proxy process.
 * At most 8 threads for each process, the size of its connection pool. All processes together must stay below `max_connections`.
 
 ## 4. Prepare the database
 
-Three logins, never shared: an administrator for steps 1 and 3, the owner for steps 2, 4 and 5, and the application. For steps 2 to 5 set the variables of section 2, with `GLOBIQ_DB_USER` and `GLOBIQ_DB_PASSWORD` of the named login. Shown for Development, from the repository root:
+Three logins, never shared: a PostgreSQL administrator for steps 1 and 3, the owner for steps 2, 4 and 5, and the application. For steps 2 to 5 set the variables of section 2, with `GLOBIQ_DB_USER` and `GLOBIQ_DB_PASSWORD` of the named login. Shown for Development, from the repository root:
 
 ```sh
-# 1. Administrator. Creates the two logins and the database, then set both passwords.
+# 1. Administrator. Verify server, port, database owner and environment first.
+# Use the same port and TLS settings for every psql call. For a remote host set
+# PGSSLMODE=verify-full, PGSSLROOTCERT and PGPORT explicitly in the psql shell.
+# Stop on any error. Set passwords only for newly created logins.
 psql -X -h <host> -U <administrator> -d postgres -v environment=development -f infra/synthetic/prepare_database.sql
 psql -X -h <host> -U <administrator> -d postgres -c '\password globiq_development_owner'
 psql -X -h <host> -U <administrator> -d postgres -c '\password globiq_development_app'
@@ -87,7 +92,8 @@ python scripts/dev/shared_environment.py seed --state /private/globiq-developmen
 ```
 
 * **Step 3 needs a real superuser.** It creates a role and controls the server log while it stores the key. Many managed PostgreSQL services give none. Confirm this before you choose one.
-* Every step can run again without harm.
+* Preparation refuses a conflicting database owner or a privileged login. Investigate any existing roles, database ACLs and explicit column grants before reuse. Do not rotate existing passwords during a repeat run.
+* Start the first seed only with a migrated database containing no users and a dedicated private directory. The directory may contain only `accounts.json` on a repeat run. Never point it at a shared parent folder. An incomplete seed requires investigation before recreating that environment. A repeat run checks the expected accounts and a password hash before proceeding.
 * For a new version: stop the application, back up, run steps 2 and 4, start, and check readiness.
 * A transaction of the application ends after 55 seconds. Its tenant proof is good for 60. Keep this limit.
 * Never reverse a migration on a filled database. The guards refuse it. Restore a backup instead.
@@ -130,18 +136,18 @@ location / {
 
 **Reset one environment.** History and evidence cannot be deleted by design, so a reset recreates the database. It ends every session and removes everything in that one environment.
 
-1. Stop the application of that environment.
+1. Confirm the target server, port, database name and owner against the environment inventory. Take and verify a backup, including the two keys and a matching private account file. Stop only that application. An idle process may have no connections, so PostgreSQL alone cannot establish that the service is stopped.
 2. As the administrator: `psql -X -h <host> -U <administrator> -d postgres -c 'DROP DATABASE globiq_development'`. PostgreSQL refuses while the application is connected. Never add `FORCE`. Check the name first: it cannot be undone.
-3. Move the old `accounts.json` away. The seed refuses a file of another or an earlier database. Then repeat section 4. The two logins and their passwords stay, so skip `\password`.
+3. Move the old `accounts.json` away. The seed refuses a file whose credentials do not match. A cloned database with identical credentials cannot be distinguished this way. Then repeat section 4. The two logins and their passwords stay, so skip `\password`.
 
 ## 7. Checks
 
 | Check | Request | Meaning |
 | --- | --- | --- |
 | Alive | `curl -H 'Host: dev.example.test' http://127.0.0.1:8000/health/live` | 200: the process answers. It does not touch the database |
-| Ready | the same with `/health/ready` | 200: PostgreSQL 17, the restricted login, its rights and the tenant key all work. Otherwise 503, and the reason is in the log only |
+| Ready | the same with `/health/ready` | 200: PostgreSQL 17, restricted login, auth-route grants and a tenant proof checked. The probe does not verify seed contents or exercise a sign-in. Otherwise 503, and the reason is in the log only |
 
-Probes go directly to the process with an allowed `Host`, inside the private network. Restart on *alive*, route traffic on *ready*.
+Probes go directly to the process with an allowed `Host`, inside the private network. Restart only on repeated liveness failure. Remove an unready process from traffic and investigate its dependencies. A database outage alone is not a restart signal.
 
 After each deployment, run the smoke test through the public address:
 
@@ -149,9 +155,9 @@ After each deployment, run the smoke test through the public address:
 python scripts/dev/shared_smoke.py --origin https://dev.example.test --accounts /private/globiq-development/accounts.json
 ```
 
-It checks the page and, for each of the ten people who can sign in, sign-in, session, context, session and sign-out. It adds sessions and their events, and makes no failed sign-in. Use `--ca-file` for a private certificate. It does not run the page's scripts, so open the site in a browser as well.
+It checks the page and, for each of the ten people who can sign in, sign-in, session, context, session and sign-out. It adds sessions and their events, checks refusal of a foreign Origin and then signs in with valid credentials. Use `--ca-file` for a private certificate. It does not run the page's scripts, so open the site in a browser as well.
 
-To rehearse everything here with Waitress on a private, temporary PostgreSQL 17, in two parts that can run at the same time. Use a Python environment made from `requirements.lock`. The temporary files go to `TMPDIR` (`TMP` on Windows):
+To rehearse everything here with Waitress on a private, temporary PostgreSQL 17, in two parts that can run at the same time. Use a Python environment made from `requirements.lock`. The rehearsal also needs PostgreSQL 17 client and server tools, OpenSSL and curl on PATH. The temporary files go to `TMPDIR` (`TMP` on Windows):
 
 ```sh
 python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist --part environment   # steps, seed, reset
@@ -165,7 +171,7 @@ python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist 
 | Founder | Founder verification, risk acceptances and the merge |
 | DevOps | Hosts, DNS, certificates, HSTS, secret store, network rules, service manager, log collection. The application logs warnings and errors to stderr |
 | DevOps | Backup and a tested restore, together with both keys. Alerts on 503, on "Not ready", and on the three messages listed in the [evidence record](../../evidence/product-runtime/wp-m2-05-vs-001-authorization-evidence.md#operation) |
-| DevOps | Daily, as the owner login: `manage.py expire_refusal_signals` and `manage.py email_accounts purge-attempts` |
+| DevOps | Daily, as the owner login, run `python apps/api/manage.py expire_refusal_signals --settings=globiq.config.shared_synthetic` and `python apps/api/manage.py email_accounts purge-attempts --settings=globiq.config.shared_synthetic` |
 | Frontend | The dependency findings below, and the screens in real browsers |
 | QA | The formal scenarios of the contract. All are `NOT_RUN` |
 
