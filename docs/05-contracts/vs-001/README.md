@@ -2,16 +2,16 @@
 
 **Design: approved by the product owner. Product: not implemented by this import, and every product check is `NOT_RUN`.** This page records where the contract comes from and how to use it. It grants no authority, changes no Work Package status and is not a ledger entry.
 
-The slice is: sign in, enter my workspace, session end and sign out. The contract files are in [`packages/contracts/vs-001/`](../../../packages/contracts/vs-001/README.md). They are a byte-for-byte import of package v1.0.2. There is one copy; this page only points to it.
+The slice is: sign in, enter my workspace, session end and sign out. The contract files are in [`packages/contracts/vs-001/`](../../../packages/contracts/vs-001/README.md). They are a byte-for-byte import of package v1.1.2. There is one copy; this page only points to it.
 
 ## What is in it
 
 | Item | Value |
 | --- | --- |
 | Stories | 11: US-001, US-047, US-061, US-062, US-063, US-065, US-071, US-072, US-073, US-011, US-010 |
-| Acceptance criteria | 188 |
-| QA scenarios | 261 (253 from the source, 8 derived), plus 49 imported QA entries |
-| Verification gates | 216: 210 product gates `NOT_RUN`, 6 team-design gates accepted through the product owner |
+| Acceptance criteria | 188 traced, 187 in scope. AC-EP04-063-16 remains transferred and unfulfilled under US-049, US-051 and US-058 |
+| QA scenarios | 266 (258 from the source, 8 derived), plus 49 imported QA entries |
+| Verification gates | 217: 211 product gates `NOT_RUN`, 6 team-design gates accepted through the product owner |
 | HTTP operations | `GET /auth/csrf/`, `POST /auth/login/`, `GET /auth/session/`, `POST /auth/logout/`, `GET /auth/context/` |
 
 | Contract | Version |
@@ -38,16 +38,16 @@ Start here:
 
 | Fact | Value |
 | --- | --- |
-| Package | `Globiq_VS001_Implementation_Contract_v1.0.2.zip` (not committed) |
-| Package SHA-256 | `7a717722026f5986dbdc0f5450734347b6bce9f9ce8f36eed39cfca73e5477ac` |
-| SHA-256 of `CHECKSUMS.sha256` | `4131a7e27ef1d809ca0bcc7a89bca03cbea25daa1932c86ac594e006035f7148` (covers the other 80 files) |
+| Package | `Globiq_VS001_Implementation_Contract_v1.1.2.zip` (not committed) |
+| Package SHA-256 | `ab14bd4218783091cc4912b3bb98ba36ad5764365c3bbcb1dd5090a097db0921` |
+| SHA-256 of `CHECKSUMS.sha256` | `9d2e6bacf6093db6a8c9b2edc188858ecfd9355a7e834d9178764e10729ab2bd` (covers the other 83 files) |
 | Source repository | `globiqq/globiq-synq` |
-| Source commit named by the package | `caa286ad9289515ab21c8ce36deac87a56c586c8` |
-| Approved baseline | `0f592e3df492c7ff38d679d60d15fe058ce11ea3`, the merge commit of SynQ pull request 13, merged 2026-12-29 |
-| Tree of both commits | `e3f3497ac132e1badc8b2ee0e4978ba68d1ba955` (identical) |
+| Source commit named by the package | `6e2c073ff24d57ede8c8aa345e40d26eeadd9642` |
+| Approved baseline | `fb165ad48b73c05ebe951755f144eeb0708d5b25`, the merge of SynQ PR #14 |
+| Tree of both commits | `60bc153e8142b30b977373f8ca5e4e0acd634f34` (identical) |
 | Canonical files | 23 of 23 equal the Git blobs of the approved baseline |
 
-**The package calls itself a "local candidate" that is not pushed and not merged. That label is out of date.** It was written before pull request 13 was merged. The source commit and the merge commit have the same tree, so the content is the approved content. The label stays in the package files because editing them would break their checksums.
+Package 1.1.2 corrects the context version in the endpoint guide and OpenAPI extension. IC-EP03-CONTEXT remains v1.1.0. The five wire contracts are unchanged from package 1.0.2. See the [change register](../../../packages/contracts/vs-001/CHANGE_REGISTER.md) and [scope decisions](../../../packages/contracts/vs-001/scope/scope-alignment.json).
 
 ## Approvals, exactly as the source records them
 

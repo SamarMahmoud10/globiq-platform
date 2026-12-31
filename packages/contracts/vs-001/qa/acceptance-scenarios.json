@@ -14,6 +14,7 @@
         "And signing in grants no organization, workspace or document authority"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -29,6 +30,7 @@
         "And no new grant or session cookie is issued"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -44,6 +46,7 @@
         "And the credentials are not evaluated and no session is created"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -59,6 +62,7 @@
         "And no protected workspace data and no data of a previous organization is shown"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -74,6 +78,7 @@
         "And the message reports unavailability, never a wrong password"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -90,6 +95,7 @@
         "And a username is never used in place of the email"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -106,6 +112,7 @@
         "And no protected data appears in either case"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -121,6 +128,7 @@
         "And no cached organization is presented as current"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -136,6 +144,7 @@
         "And the page stays neutral until the server confirms who is signed in"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -151,6 +160,7 @@
         "And an unknown outcome is checked with a session read before another attempt"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -166,6 +176,7 @@
         "And a denied destination leads to safe guidance that reveals nothing about it"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -182,6 +193,7 @@
         "And the account is not locked permanently"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -198,6 +210,7 @@
         "And the new grant has its own session binding, also when the same user signs in again"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -214,6 +227,7 @@
         "And a retry finds the same single identity"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -229,6 +243,7 @@
         "And the password is compared exactly, with its spaces and letter case"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -245,6 +260,7 @@
         "And person evidence, memberships and audit links are kept"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -261,6 +277,7 @@
         "And a username is never taken as proof of an address"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -277,6 +294,7 @@
         "And the fresh identity and its binding are confirmed before anything opens"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -293,6 +311,7 @@
         "And every protected resource read and operation independently enforces current server-side authorization according to its owning contract."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -308,6 +327,7 @@
         "And an ignored hint does not turn the read into an error"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -323,6 +343,7 @@
         "And the client reads the context again, which is safe because the read changes nothing"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -340,6 +361,7 @@
         "And a reply of an obsolete generation is discarded before any of these effects"
       ],
       "wording": "SYNQ_WRITTEN",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -355,6 +377,7 @@
         "And the answer is neither 401 nor 403"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -369,6 +392,7 @@
         "And the organization, the former role and the word suspended are not in the response"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -383,6 +407,7 @@
         "And the caller cannot tell a removed membership from a suspended or missing one"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -398,6 +423,7 @@
         "And no operational permission is implied"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -412,6 +438,7 @@
         "And a revoked grant is reported as false"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -426,6 +453,7 @@
         "And neither value is derived from the other"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -441,6 +469,7 @@
         "And a retry after recovery returns the real context"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -455,6 +484,7 @@
         "And until then the earlier context authorizes no protected effect"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -469,6 +499,7 @@
         "And the panel stays neutral until the context of the new identity is confirmed"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -484,6 +515,7 @@
         "And the response does not describe the conflict"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -498,6 +530,7 @@
         "And a missing membership alone never causes this answer"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -514,6 +547,7 @@
         "And an answer without a verified session never carries one"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -531,6 +565,7 @@
         "And a different verified session binding identifies a different sign-in, even for the same user."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -544,6 +579,7 @@
         "Then context resolved, no resource access yet"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -557,6 +593,7 @@
         "Then reject input or ignore as authority; no effect"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -571,6 +608,7 @@
         "And the initial Actor Snapshot must not be reused as the final authority."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -588,6 +626,7 @@
         "And permitted or required security logging and denial auditing must remain governed by their respective policies."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -604,6 +643,7 @@
         "And internal authorization reasons or sensitive context details must not be exposed to the client."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -619,6 +659,7 @@
         "And only authorized detail fields are read after all applicable owner authorization guards pass."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -634,6 +675,7 @@
         "And the caller sees the same neutral reply as for an item that is not there"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -649,6 +691,7 @@
         "And a Viewer, a Contributor and a member without a role are denied here"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -664,6 +707,7 @@
         "And no general case list opens for a Viewer"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -679,6 +723,7 @@
         "And an Admin Grant does not change the answer"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -694,6 +739,7 @@
         "And the invitation still needs the checks of EP-03"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -709,6 +755,7 @@
         "And nothing is read or written"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -724,6 +771,7 @@
         "And the user is told about unavailability, not about a missing role"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -738,6 +786,7 @@
         "And the internal reason stays on the server"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -753,6 +802,7 @@
         "And the command is never moved to another membership or target"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -768,6 +818,7 @@
         "And the reply does not name the guard that failed"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -784,6 +835,7 @@
         "And eligibility records no approval"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -800,6 +852,7 @@
         "And the screen offers no control for them"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -815,6 +868,7 @@
         "And a Contributor may propose a correction and cannot record this decision"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -831,6 +885,7 @@
         "And the owner must still enforce the applicable tenant, version, rights, purpose and other authorization guards before reading protected detail."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -846,6 +901,7 @@
         "And the caller sees the same neutral reply as for an item that is not there"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -861,6 +917,7 @@
         "And a second account of the same person changes nothing"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -876,6 +933,7 @@
         "And the invitation offers Viewer, Contributor or Reviewer, and never an Admin Grant"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -891,6 +949,7 @@
         "And nothing about other members is returned"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -905,6 +964,7 @@
         "And the operational role is not changed by the revocation"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -919,6 +979,7 @@
         "And the Admin Grant is not changed by the removal"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -934,6 +995,7 @@
         "And the user is told about unavailability, not about a missing right"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -949,6 +1011,7 @@
         "And containment does not wait for the last-admin guard"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -965,6 +1028,7 @@
         "And a second account of the same person is refused when the evidence identifies them"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -980,6 +1044,7 @@
         "And the owner reads the target's grant under its lock"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -995,6 +1060,7 @@
         "And the screen offers no control for it"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1010,6 +1076,7 @@
         "And the EP-03 design stays as it is"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1025,6 +1092,7 @@
         "And the founder is authorized by the current grant and role only"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1039,6 +1107,7 @@
         "And an input that carries a staff or founder flag is rejected as malformed"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1055,6 +1124,13 @@
         "And there is no email, person evidence, token or trade data"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "TRANSFERRED_UNFULFILLED",
+      "transferredTo": [
+        "US-049",
+        "US-051",
+        "US-058"
+      ],
+      "transferDecision": "RD-VS001-06",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1072,6 +1148,7 @@
         "And permitted or required security logging and denial auditing remain governed by their applicable policies."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1087,6 +1164,7 @@
         "And a late reply never overwrites a newer revision"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1101,6 +1179,7 @@
         "And a member with only an Admin Grant gets neither"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1116,6 +1195,7 @@
         "And no partial business effect or misleading completion audit must remain."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1133,6 +1213,7 @@
         "And the case is opened only after the owner's required checks pass"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1148,6 +1229,7 @@
         "And neither ID is repeated in the reply"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1163,6 +1245,7 @@
         "And a connection in doubt is discarded and not reused"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1178,6 +1261,7 @@
         "And the answer carries no scope"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1193,6 +1277,7 @@
         "And the capability stays in the product with its owner"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1209,6 +1294,7 @@
         "And no previous policy result or previously issued scope is reused as a fallback"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1225,6 +1311,7 @@
         "And a scope is never accepted from a client request, a queue or a saved copy"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1240,6 +1327,7 @@
         "And no protected field is returned"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1255,6 +1343,7 @@
         "And the context read of US-047 still answers that there is no active membership"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1269,6 +1358,7 @@
         "And an organization field in the contract input is rejected as malformed"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1284,6 +1374,7 @@
         "And inserting an existing UUID under another tenant is refused"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1299,6 +1390,7 @@
         "And an empty result does not say that other rows exist"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1314,6 +1406,7 @@
         "And the owner of a row does not change"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1329,6 +1422,7 @@
         "And there is no default tenant"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1344,6 +1438,7 @@
         "And neither the proof nor the key is logged"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1359,6 +1454,7 @@
         "And all five models have the same protection"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1374,6 +1470,7 @@
         "And the role that finds the actor returns the actor's own facts only"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1389,6 +1486,7 @@
         "And no lock is held across an external call"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1404,6 +1502,7 @@
         "And the screen of the old tenant is cleared"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1420,6 +1519,7 @@
         "And no private data is accessed or disclosed through these paths"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1435,6 +1535,7 @@
         "And no private data is retrieved, ranked, counted or disclosed through these paths"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1452,6 +1553,7 @@
         "And no user session or user tenant scope is passed to a worker"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1467,6 +1569,7 @@
         "And the entry has no token, document content or foreign ID"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1482,6 +1585,7 @@
         "And it is qualified separately from this contract"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1497,6 +1601,7 @@
         "And database messages are never shown"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1512,6 +1617,7 @@
         "And a wrong hint neither opens nor closes the action"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1527,6 +1633,7 @@
         "And the internal reason is in neither of them"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1542,6 +1649,7 @@
         "And the read is repeated only when the member asks"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1557,6 +1665,7 @@
         "And the time to answer is measured, and no promise is made that it is equal"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1572,6 +1681,7 @@
         "And a lost or unreadable reply, or an outage, never signs anyone out"
       ],
       "wording": "SYNQ_WRITTEN",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1589,6 +1699,7 @@
         "And a missing contract, a draft, a silent contract or a response that does not match gives the sanitized 500"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1604,6 +1715,7 @@
         "And a refusal is never reported as an outage"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1620,6 +1732,7 @@
         "And a private error reply sets no session cookie, because the page cannot undo one"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1637,6 +1750,7 @@
         "And any subsequent recovery or retry follows the owning operation's reviewed contract"
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1652,6 +1766,7 @@
         "And the screen does not call it an error"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1667,6 +1782,7 @@
         "And no hint is accepted as an input"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1682,6 +1798,7 @@
         "And the sign-in, CSRF and context routes keep their own codes and sentences"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1697,6 +1814,7 @@
         "And no document content is in any of them"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1712,6 +1830,7 @@
         "And the failure is reported to operations"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1727,6 +1846,7 @@
         "And an operational Reviewer role does not change the answer"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1742,6 +1862,7 @@
         "And nothing is retried automatically"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1757,6 +1878,7 @@
         "And that refusal does not say that an earlier request exists"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1772,6 +1894,7 @@
         "And the conflict appears only when the route declares it"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1787,6 +1910,7 @@
         "And its actor is empty unless the server verified one"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1802,6 +1926,7 @@
         "And the lost signal is counted, and is not reported as kept"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1818,6 +1943,7 @@
         "And an Admin Grant or an operational Reviewer role alone is not sufficient to authorize access."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1833,6 +1959,7 @@
         "And the mismatch is reported to its owner"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1848,6 +1975,7 @@
         "And the field is never dropped in silence"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1863,6 +1991,7 @@
         "And the revisions are the ones that the decision really used"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1878,6 +2007,7 @@
         "And not found means not applied only after the transaction has ended"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1893,6 +2023,7 @@
         "And the runtime cannot skip the tenant policy"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1908,6 +2039,7 @@
         "And being on the list does not activate an action"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1923,6 +2055,7 @@
         "And a rights version of another item, purpose or company does not match"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1937,6 +2070,7 @@
         "And its own attribution stays with US-070"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1952,6 +2086,7 @@
         "And no name, role or organization is written in the code or derived from an email"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1967,6 +2102,7 @@
         "And the grant is never turned into an operational role"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1982,6 +2118,7 @@
         "And the screen offers no way to create or switch an organization, and does not loop back to sign-in"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -1997,6 +2134,7 @@
         "And a sign-in screen follows only from a current, recognized 401"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2012,6 +2150,7 @@
         "And no earlier organization is shown in its place"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2025,6 +2164,7 @@
         "Then neutral loading skeleton; no prior org/name/widget data; no protected requests before verified context"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2038,6 +2178,7 @@
         "Then empty or zero with as-of/scope is explicit; no fixtures, no invented recommendations"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2051,6 +2192,7 @@
         "Then safe hidden or generic restricted state with no payload, identifiers, hidden counts, or disclosing reason; owner denial enforced"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2064,6 +2206,7 @@
         "Then unavailable/error localized to widget; other valid widgets remain; manual retry is read-only, bounded and never populates fake data"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2077,6 +2220,7 @@
         "Then purge invalidated private data and cancel/discard mismatched responses; re-resolve before rendering; owner handles auth outcome"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2090,6 +2234,7 @@
         "Then focus order and labels convey the same state and actionable retry/navigation; no color-only status, charts have table/text alternative; locale formats timestamps without changing UTC query"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2103,6 +2248,7 @@
         "Then clearly labelled synthetic example; no mixing with live response or implication of trade/compliance qualification"
       ],
       "wording": "IMPORTED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2118,6 +2264,7 @@
         "And a page restored from memory is cleared before it is seen"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2132,6 +2279,7 @@
         "And no private domain request starts"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2147,6 +2295,7 @@
         "And the automatic retry happens once in a cycle"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2161,6 +2310,7 @@
         "And local storage, session storage, IndexedDB and a service worker hold none of it"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2176,6 +2326,7 @@
         "And a 403 without a valid binding is unavailable and not a confirmed refusal"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2191,6 +2342,7 @@
         "And later stories may still enable their own reads under their own contracts"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2206,6 +2358,7 @@
         "And the owner of the route still authorizes the request"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2222,6 +2375,7 @@
         "And no promise is made that a remote change is seen at once"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2238,6 +2392,7 @@
         "And the entry never sends, stores or logs the binding, and nothing uses it as permission. Only the sign-out command of US-010 sends one back, as a condition"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2254,6 +2409,7 @@
         "And the next poll is counted from the end of the last chain"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2270,6 +2426,7 @@
         "And no late sign-out answer can change the cookie, because none carries Set-Cookie, also after its tab was closed"
       ],
       "wording": "STORY_REVIEW",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2285,6 +2442,7 @@
         "And the expiration time must not exceed 3600 seconds after issuance, with any stricter platform limit taking precedence."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2300,6 +2458,7 @@
         "And the refusal neither clears nor renews the cookie"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2316,6 +2475,7 @@
         "And the session is rejected when that deadline is reached."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2331,6 +2491,7 @@
         "And the response does not disclose that the account is locked."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2348,6 +2509,7 @@
         "And no completed-operation audit record or success receipt is produced."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2364,6 +2526,7 @@
         "And a subsequent successful sign-in issues a new grant with a new deadline and binding."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2381,6 +2544,7 @@
         "And an unavailable identity store is handled as 503 IDENTITY_UNAVAILABLE, not as a confirmed invalid grant."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2397,6 +2561,7 @@
         "And the page never shows an outage as signed out, or guesses that the session expired"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2412,6 +2577,7 @@
         "And session reads, ordinary protected responses, refusals and sign-out responses do not write, renew or clear the session cookie."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2428,6 +2594,7 @@
         "And a tab may detect invalidation later, but its intervening protected requests are still denied by the server."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2445,6 +2612,7 @@
         "And any subsequent write requires explicit user intention and current owner-specific authorization and preconditions."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2460,6 +2628,7 @@
         "And a refusal of an owner stays a refusal, and never becomes an expired session"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2477,6 +2646,7 @@
         "And no previous identity's private state is restored without fresh authorized resolution."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2495,6 +2665,7 @@
         "And the session guard is repeated before each decisive effect and after any additional wait."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2511,6 +2682,7 @@
         "And background job execution remains outside the scope of US-011 and VS-001."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2528,6 +2700,7 @@
         "And responses from earlier generations or mismatched bindings must not be used to restore private state."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2545,6 +2718,7 @@
         "And that rejected sign-out does not revoke the current session or modify its cookie."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2560,6 +2734,7 @@
         "And the old cookie stays in the browser and authorizes nothing"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2576,6 +2751,7 @@
         "And every copy of the revoked credential is invalid."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2593,6 +2769,7 @@
         "And the client revalidates the current session before offering any permitted retry."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2613,6 +2790,7 @@
         "And the sign-out command is never replayed automatically."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2628,6 +2806,7 @@
         "And an account lock is another command: it ends every grant of the person"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2644,6 +2823,7 @@
         "And it does not claim that the sign-out command succeeded."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2659,6 +2839,7 @@
         "And no company audit row and no membership is invented"
       ],
       "wording": "REVIEW_KEPT_EARLIER_WORDING",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2678,6 +2859,7 @@
         "And responses belonging to obsolete authentication generations are discarded."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2695,6 +2877,7 @@
         "And previously committed business effects remain unchanged."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2712,6 +2895,7 @@
         "And the client revalidates the current session without automatically replaying the command."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2729,6 +2913,7 @@
         "And the authentication mutex remains held until the command transport ends."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2746,6 +2931,7 @@
         "And no sign-out command is replayed automatically."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2763,6 +2949,7 @@
         "And they also apply to framework, middleware and proxy-generated responses."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2781,6 +2968,7 @@
         "And obsolete-generation responses do not update the current authentication state."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2798,6 +2986,7 @@
         "And a conflicting observation after a valid 204 or a 412 remains UNKNOWN and permits session revalidation only."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2815,6 +3004,7 @@
         "And no remote-device or all-device sign-out operation is exposed by US-010."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2832,6 +3022,7 @@
         "And no legacy fallback is permitted."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2850,6 +3041,7 @@
         "And the client performs fresh session revalidation without replaying or redirecting the original command."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2867,6 +3059,7 @@
         "And cookie protection does not depend on the originating tab remaining open or its JavaScript continuing to execute."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     },
@@ -2886,6 +3079,7 @@
         "And the binding provides no independent authority to revoke any session."
       ],
       "wording": "REVIEWED",
+      "acceptanceScope": "VS-001",
       "status": "NOT_RUN",
       "derived": "Only the ID is derived. The steps are the text of the criterion."
     }
@@ -4533,6 +4727,22 @@
       "status": "NOT_RUN"
     },
     {
+      "id": "QA-EP04-062-21",
+      "story": "US-062",
+      "criterion": "AC-EP04-062-07",
+      "kind": "REVIEW_SCENARIO",
+      "group": "Closed and unknown",
+      "title": "The ten internal names",
+      "before": "The closed inventory of RD-VS001-09, on a product with the synthetic setting off",
+      "action": "Compare the list with the running product. Then call each operation from a route, from a worker and from the owner code",
+      "expected": "Exactly ten enum values and ten matching owner call sites, none in the registry. Each call is refused with the synthetic setting off, and an added name fails the check",
+      "relatedStories": [
+        "US-070"
+      ],
+      "synqModel": null,
+      "status": "NOT_RUN"
+    },
+    {
       "id": "QA-EP04-062-01",
       "story": "US-062",
       "criterion": "AC-EP04-062-01",
@@ -4922,7 +5132,8 @@
         "US-058"
       ],
       "synqModel": "Shown in the SynQ lab, with synthetic data",
-      "status": "NOT_RUN"
+      "status": "NOT_RUN",
+      "note": "Transferred with AC-EP04-063-16 to the EP-03 owner stories (RD-VS001-06). Not part of the acceptance of VS-001."
     },
     {
       "id": "QA-EP04-063-26",
@@ -4938,7 +5149,8 @@
         "US-049"
       ],
       "synqModel": null,
-      "status": "NOT_RUN"
+      "status": "NOT_RUN",
+      "note": "Transferred with AC-EP04-063-16 to the EP-03 owner stories (RD-VS001-06). Not part of the acceptance of VS-001."
     },
     {
       "id": "QA-EP04-063-27",
@@ -5565,6 +5777,20 @@
       "status": "NOT_RUN"
     },
     {
+      "id": "QA-EP04-065-40",
+      "story": "US-065",
+      "criterion": "AC-EP04-065-18",
+      "kind": "REVIEW_SCENARIO",
+      "group": "Real PostgreSQL gate, not run yet",
+      "title": "Pool settings under load",
+      "before": "An environment with the native pool, all its processes and both companies",
+      "action": "Take every connection, wait longer than the pool allows, and hold a transaction past the lifetime of its proof",
+      "expected": "The server limit is not reached. A request without a connection gets an outage, an expired proof shows nothing, and no tenant fact is left on a connection",
+      "relatedStories": [],
+      "synqModel": null,
+      "status": "NOT_RUN"
+    },
+    {
       "id": "QA-EP04-065-01",
       "story": "US-065",
       "criterion": "AC-EP04-065-01",
@@ -5974,6 +6200,20 @@
       "before": "Desktop and phone widths, in Arabic and English",
       "action": "Walk each state with a keyboard and a screen reader",
       "expected": "Each state is announced once, and the focus lands on its next step",
+      "relatedStories": [],
+      "synqModel": null,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QA-EP04-071-29",
+      "story": "US-071",
+      "criterion": "AC-EP04-071-04",
+      "kind": "REVIEW_SCENARIO",
+      "group": "Real integration gate, not run yet",
+      "title": "Reads without an owner contract",
+      "before": "A real link and a real document version of the member's own company, for the two closed reads of RD-VS001-04 and RD-VS001-05",
+      "action": "Ask for the link state and the version metadata, then for items that do not exist, then again without a session",
+      "expected": "The same 404 RESOURCE_NOT_AVAILABLE each time with a valid session, and no selector or owner service is called. 401 AUTHENTICATION_REQUIRED with WWW-Authenticate: Session without a valid session",
       "relatedStories": [],
       "synqModel": null,
       "status": "NOT_RUN"
@@ -6399,6 +6639,34 @@
       "before": "Desktop and phone widths, in Arabic and English",
       "action": "Make the audit fail, with a keyboard and a screen reader",
       "expected": "One plain message, no effect, and a clear next step",
+      "relatedStories": [],
+      "synqModel": null,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QA-EP04-072-30",
+      "story": "US-072",
+      "criterion": "AC-EP04-072-15",
+      "kind": "REVIEW_SCENARIO",
+      "group": "Real PostgreSQL and product gate, not run yet",
+      "title": "Reactivation without an owner contract",
+      "before": "A suspended member, and an admin who is eligible for membership.reactivate",
+      "action": "Ask for the reactivation, directly and through the status command",
+      "expected": "No effect and no evidence. The member stays SUSPENDED with the same revision. Ordinary removal of this suspended member is also denied; US-055 owns the unresolved lifecycle requirement",
+      "relatedStories": [],
+      "synqModel": null,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QA-EP04-072-31",
+      "story": "US-072",
+      "criterion": "AC-EP04-072-15",
+      "kind": "REVIEW_SCENARIO",
+      "group": "Real PostgreSQL and product gate, not run yet",
+      "title": "Entry workflows claim no evidence",
+      "before": "An enrolled founder, and a person with a valid invitation",
+      "action": "Create the organization and accept the invitation. Repeat each with a failing membership event",
+      "expected": "One membership event with each effect, or neither. No IC-EP04-072 record names either of them",
       "relatedStories": [],
       "synqModel": null,
       "status": "NOT_RUN"

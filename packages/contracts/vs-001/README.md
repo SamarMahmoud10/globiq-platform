@@ -1,41 +1,54 @@
-# Globiq VS-001 Implementation Contract, v1.0.2
+# Globiq VS-001 Implementation Contract, v1.1.2
 
 The approved target contract of the VS-001 slice (sign in, enter my workspace, session end and sign out), for the people who build and test it.
 
 **It is a design, not evidence.** Nothing in this package shows that a product implements it, and every check on the real product is NOT_RUN.
 
-**This package is a local candidate.** It was made from a local SynQ revision that is not pushed and not merged. It waits for an audit of that revision and for the product owner to merge it.
+SynQ PR #14 merged the audited source into main. This package corrects metadata only. Product verification remains NOT_RUN.
 
-Four different facts, which must not be mixed:
+This package supersedes 1.1.1. The two previous archives remain unchanged. See `CHANGE_REGISTER.md` for the release history.
+
+Different facts, which must not be mixed:
 
 | Fact | State |
 |---|---|
-| Design approval by the product owner | Approved, with RD-US001-03, RD-US001-04 and RD-US001-05 of 2026-12-29 |
-| Team design review | Accepted through the product owner on 2026-12-29, including all three decisions and the final closure. No individual independent review is asserted. |
-| Source flag `teamReview: accepted through product owner` | Current design acceptance; historical pending flag preserved in v1.0.1 |
-| Product QA | Not performed. NOT_RUN |
+| Design approval by the product owner | Approved, with RD-US001-03 to RD-US001-05 of 2026-12-29 and the seven scope decisions RD-VS001-04 to RD-VS001-10 of 2026-12-30 |
+| Team design review | Accepted through the product owner on 2026-12-29. No individual independent review is asserted. The seven later decisions are approved by the product owner, and no team review of them is recorded |
+| Hosted CI of the product repository | 37 of 37 check runs passed at product revision `ae6b63d2479bd6c79662910e292f7d730fbb4d08`, a draft pull request. This is repository CI only |
+| Integrated product QA | Not performed. NOT_RUN |
+| DevOps qualification | Not performed. NOT_RUN |
+| Founder verification and risk acceptance | Not performed and not recorded |
 
 ## Source
 
 | | |
 |---|---|
 | Repository | `globiqq/globiq-synq` |
-| Commit | `caa286ad9289515ab21c8ce36deac87a56c586c8` |
-| State of the commit | Local, on the branch `fix/vs-001-contract-clarifications`. Not pushed and not merged |
-| Based on | `199022b885402ea482dc94f794169ba6128d9e17`, the merge commit of pull request 12 |
+| Commit | `6e2c073ff24d57ede8c8aa345e40d26eeadd9642` |
+| Merged baseline | `fb165ad48b73c05ebe951755f144eeb0708d5b25`, SynQ PR #14. Both commits share tree `60bc153e8142b30b977373f8ca5e4e0acd634f34` |
+| Based on | `0f592e3df492c7ff38d679d60d15fe058ce11ea3`, the merge commit of pull request 13. It contains the source of package 1.0.2, `caa286ad9289515ab21c8ce36deac87a56c586c8` |
 | VS-001 baseline in the source | 3.0.0 |
-| Package version | 1.0.2 |
+| Package version | 1.1.2 |
 
 The package version is the version of this package. It is not the version of a contract, and the design baseline is a third number.
 
-## What changed since package 1.0.0
+Package 1.1.0 introduced the scope change and seven decisions. Package 1.1.1 recorded owner confirmation and runtime boundaries. Package 1.1.2 restores the canonical IC-EP03-CONTEXT version label in OpenAPI and this guide. The five HTTP operations and their schemas remain unchanged.
 
-- IC-EP01-SESSION is 3.1.0. It was 3.0.0. It is a minor version: no route, status, code or body changed, and a browser client that followed 3.0.0 from the same origin still works. A server or a tool that did not follow the three decisions below has to change. File names keep `v3`.
-- RD-US001-03: `GET /auth/csrf/` also establishes the CSRF cookie. Sign-in and sign-out need the cookie and the header. Sign-in rotates the secret.
-- RD-US001-04: one order for the refusals of sign-in, with every combination in `examples/http/sign-in-order.json`.
-- RD-US001-05: `Retry-After` is required on 429 and holds whole seconds.
-- The 188 criteria are the same. Sixteen QA scenarios are new, fourteen of US-001 and two of US-010.
-- The three current references BR-EP01-US010-02, BR-EP01-US011-03 and AC-010-17 now cite v3.1.0. Historical wording is preserved in the prior package and ownerClosureProvenance. Only actual 401 AUTHENTICATION_FAILED counts toward both rolling limits; 429 adds none and a successful sign-in clears neither. Old-tab logout: invalid CSRF wins (403); valid CSRF and mismatched binding returns 412. Neither revokes the newer session.
+## What changed since package 1.0.2
+
+| Decision | Given as | Result |
+|---|---|---|
+| RD-VS001-04 | D1 | The public read of a link state stays denied |
+| RD-VS001-05 | D2 | The public read of version metadata stays denied |
+| RD-VS001-06 | D3 | Administrative lists move to their EP-03 stories |
+| RD-VS001-07 | D4 | Reactivation of a suspended member stays blocked |
+| RD-VS001-08 | D5 | Django's native psycopg pool, with its operational qualification |
+| RD-VS001-09 | D6 | Ten internal operations, closed and synthetic only |
+| RD-VS001-10 | D7 | Organization creation and invitation acceptance are trusted entry workflows |
+
+- The criterion AC-EP04-063-16 is **transferred and unfulfilled**. It keeps its ID and text, and US-049, US-051 and US-058 now have to meet it. The package traces 188 criteria: 187 in the acceptance of VS-001, and this one. The receiving stories were explicitly confirmed by the owner on 2026-12-31.
+- Five QA scenarios and one gate are new. All are NOT_RUN.
+- `scope/scope-alignment.json` holds the decisions, the ten internal operations and the two entry workflows. `scope/evidence-status.json` separates the kinds of evidence.
 
 ## Scope
 
@@ -83,6 +96,8 @@ Later stories, public sign-up, Remember Me, background jobs and deployment are o
 | `traceability/` | Requirements and their links to tests, 188 criteria |
 | `qa/stories/` | Checks, scenarios and gates of each story, for reading |
 | `qa/acceptance-scenarios.json`, `qa/verification-gates.json` | The same for tools |
+| `scope/` | The seven scope decisions, the transferred criterion, and the state of each kind of evidence |
+| `CHANGE_REGISTER.md` | Every change since package 1.0.2 |
 | `VALIDATION_REPORT.md` | What was checked, the results and the findings |
 | `CHECKSUMS.sha256` | SHA-256 of every other file |
 
@@ -111,3 +126,5 @@ Four rules that are easy to get wrong:
 - **Derived**: made for this package. That is the OpenAPI prose, the class of each contract part, the link from a criterion to an endpoint, IDs that start with `CHECK-`, `GATE-` or `DERIVED-`, and the English of the gates, whose source text is Arabic and is kept beside it.
 - The words `proposed`, `selected` and `approved` in the status fields are those of the source.
 - The attempt limits (10 and 50 in 15 minutes) and the lifetime are target values that still need tests before release.
+
+D4: US-054 reactivation is blocked; US-055 direct removal of a suspended member remains unresolved. The shared product HEAD 52253221c357bdde6f6f310f27e9d5c4df126b32 is a subsequent CI revision, not product QA.

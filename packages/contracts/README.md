@@ -9,6 +9,6 @@ Reserve this location for reviewed, versioned API schemas, event contracts and i
 
 ## Packages
 
-- [`vs-001/`](vs-001/README.md): the VS-001 authenticated workspace contract, v1.0.2. **Design approved by the product owner; product verification `NOT_RUN`.** Provenance and use: [docs/05-contracts/vs-001](../../docs/05-contracts/vs-001/README.md).
+- [`vs-001/`](vs-001/README.md): the VS-001 authenticated workspace contract, v1.1.2. **Design approved by the product owner; product verification `NOT_RUN`.** Provenance and use: [docs/05-contracts/vs-001](../../docs/05-contracts/vs-001/README.md).
 - [`extraction_result/`](extraction_result/README.md): proposed, not frozen.
 - [`stage09_advisory/`](stage09_advisory/README.md): candidate, not approved, not published.
