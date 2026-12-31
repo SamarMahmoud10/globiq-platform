@@ -1,0 +1,78 @@
+name: images
+
+on:
+  pull_request:
+    branches: [feat/vs-001-authenticated-workspace]
+  push:
+    branches: [feat/vs-001-authenticated-workspace, devops/container-settings]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: infra/deploy
+    env:
+      COMPOSE_FILE: compose.yml:compose.local.yml
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Settings for this run
+        run: |
+          sh gen-env.sh
+          sed -i '/^IMAGE_TAG=/d' .env
+          echo "IMAGE_TAG=${GITHUB_SHA}" >> .env
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> .env
+
+      - name: Build
+        run: docker compose build
+
+      - name: Start
+        run: docker compose up -d
+
+      - name: Sign in through Caddy
+        run: |
+          for i in $(seq 30); do
+            curl -skf https://localhost/auth/csrf/ -o /dev/null && break
+            sleep 2
+          done
+          docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
+          docker compose run --rm --no-deps -T setup cat /seed/accounts.json > "$RUNNER_TEMP/accounts.json"
+          SSL_CERT_FILE="$RUNNER_TEMP/root.crt" python3 smoke.py https://localhost "$RUNNER_TEMP/accounts.json"
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=80
+
+      # Never from a pull request. In the organization, only the shared branch and version tags.
+      - name: Publish
+        if: >-
+          github.event_name == 'push' &&
+          (github.repository_owner != 'globiqq' ||
+           github.ref == 'refs/heads/feat/vs-001-authenticated-workspace' ||
+           github.ref_type == 'tag')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          extra=""
+          [ "$GITHUB_REF_TYPE" = tag ] && extra="$GITHUB_REF_NAME"
+          [ "$GITHUB_REF" = refs/heads/feat/vs-001-authenticated-workspace ] && extra=dev
+          for name in globiq-api globiq-web; do
+            docker push "$prefix/$name:$GITHUB_SHA"
+            if [ -n "$extra" ]; then
+              docker tag "$prefix/$name:$GITHUB_SHA" "$prefix/$name:$extra"
+              docker push "$prefix/$name:$extra"
+            fi
+          done
