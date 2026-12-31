@@ -2,8 +2,6 @@
 
 How to configure, start, prepare, check and reset the VS-001 application in two separate environments with fictional data. **Nothing is deployed, and this is not a production guide.** No real data, account or document may enter these environments. The API itself is described in [SESSION_API.md](../../apps/api/SESSION_API.md).
 
-> **Open decision, blocks a deployment.** The repository pins no production web server for Python, and Django's `runserver` must not be used. Section 3 has the recommendation that waits for the owner's approval.
-
 ## 1. What runs
 
 One HTTPS origin for each environment, for example `https://dev.example.test`:
@@ -51,21 +49,19 @@ python -m venv /opt/globiq/venv
 
 # Web app. Set no VITE_ variable: everything is on the same origin.
 cd apps/web && npm ci && npm test && npm run build      # the result is apps/web/dist
+
+# Start, from the repository root, with the variables of section 2
+PYTHONPATH=apps/api/src /opt/globiq/venv/bin/waitress-serve --listen=127.0.0.1:8000 --threads=8 \
+  --no-clear-untrusted-proxy-headers globiq.config.wsgi:application
 ```
 
 The entry point is `globiq.config.wsgi:application`, with `PYTHONPATH=apps/api/src`. It always loads the shared settings. It stops when the database login is not the restricted application role, or when the database is not reachable, so let the service manager start it again.
 
-**Web server for Python (waits for approval).** Recommended: Waitress 3.0.2. The command below follows its documentation and was **not run here**:
+The server is Waitress 3.0.2, chosen by the owner for these synthetic environments. This command was run on Windows, not yet on a Linux host. Django's `runserver` must not be used here.
 
-```sh
-waitress-serve --listen=127.0.0.1:8000 --threads=8 --no-clear-untrusted-proxy-headers globiq.config.wsgi:application
-```
-
-Whatever server is chosen:
-
-* Listen on a private TCP address. A Unix socket reports no client address, so the proxy check would fail.
+* **Never publish Waitress.** It speaks plain HTTP. Listen on `127.0.0.1`, or on a private address that only our own web server can reach. Not on `0.0.0.0`, and not on a Unix socket: that reports no peer address.
+* Keep `--no-clear-untrusted-proxy-headers`, and set **no** `--trusted-proxy`. The application compares the real peer address with `GLOBIQ_TRUSTED_PROXIES` and ignores forwarded headers from everybody else. By default Waitress removes these headers, and every request would be redirected to HTTPS again. With `--trusted-proxy` it could replace the peer address that this check needs.
 * At most 8 threads for each process, the size of its connection pool. All processes together must stay below `max_connections`.
-* Pass `X-Forwarded-For` and `X-Forwarded-Proto` through unchanged. The application checks who sent them. Waitress removes them by default.
 
 ## 4. Prepare the database
 
@@ -155,17 +151,18 @@ python scripts/dev/shared_smoke.py --origin https://dev.example.test --accounts 
 
 It checks the page and, for each of the ten people who can sign in, sign-in, session, context, session and sign-out. It adds sessions and their events, and makes no failed sign-in. Use `--ca-file` for a private certificate. It does not run the page's scripts, so open the site in a browser as well.
 
-To rehearse everything here on a private, temporary PostgreSQL 17 (about six minutes):
+To rehearse everything here with Waitress on a private, temporary PostgreSQL 17, in two parts that can run at the same time. Use a Python environment made from `requirements.lock`. The temporary files go to `TMPDIR` (`TMP` on Windows):
 
 ```sh
-python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist
+python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist --part environment   # steps, seed, reset
+python tests/integration/vs001_session/shared_rehearsal.py --site apps/web/dist --part server        # Waitress, headers, routes
 ```
 
 ## 8. Operations and remaining owners
 
 | Owner | Responsibility |
 | --- | --- |
-| Founder | Approve the Python web server and the change of `requirements.lock`. Founder verification, risk acceptances and the merge |
+| Founder | Founder verification, risk acceptances and the merge |
 | DevOps | Hosts, DNS, certificates, HSTS, secret store, network rules, service manager, log collection. The application logs warnings and errors to stderr |
 | DevOps | Backup and a tested restore, together with both keys. Alerts on 503, on "Not ready", and on the three messages listed in the [evidence record](../../evidence/product-runtime/wp-m2-05-vs-001-authorization-evidence.md#operation) |
 | DevOps | Daily, as the owner login: `manage.py expire_refusal_signals` and `manage.py email_accounts purge-attempts` |
