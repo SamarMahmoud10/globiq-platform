@@ -122,6 +122,8 @@ Run `python tests/integration/vs001_session/developer_postgres.py` in the existi
 
 ## Deployment settings
 
+The shared synthetic environments have their own settings, `globiq.config.shared_synthetic`. See the [DevOps handoff](../../docs/07-operations/vs-001-devops-handoff.md).
+
 | Variable | Meaning |
 | --- | --- |
 | `GLOBIQ_TRUSTED_PROXIES` | Comma-separated networks of our own proxies. Empty by default. Only these may report a client address or HTTPS. Without it, everyone behind one proxy shares one source limit. |
