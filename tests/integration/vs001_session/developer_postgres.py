@@ -13,6 +13,7 @@ import live_smoke
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/dev"))
 import identity_server as local
+import runtime_grants
 
 
 def parallel(count, action):
@@ -200,32 +201,11 @@ def checks():
 
 EXERCISES = 76
 RUNTIME, SCHEMA_OWNER = "globiq_local_runtime", "globiq_local_schema_owner"
-# The rights of the runtime role of the hosted WP-M2-03 suite. The owner of the cluster would hide a missing one.
-PROTECTED_GRANTS = f"""
-    GRANT SELECT ON identity_organization, identity_membership, identity_admingrant, identity_invitation,
-        identity_membershipevent, identity_membershipversion, identity_rightsversion TO {RUNTIME};
-    GRANT INSERT ON identity_organization, identity_membership, identity_admingrant, identity_invitation,
-        identity_membershipevent, identity_rightsversion, identity_authorizationevidence TO {RUNTIME};
-    GRANT UPDATE (status, role, revision) ON identity_membership TO {RUNTIME};
-    GRANT UPDATE (closed_at) ON identity_invitation TO {RUNTIME};
-"""
+# The rights of the application role in a shared environment. The owner of the cluster would hide a missing one.
+PROTECTED_GRANTS = runtime_grants.protected(RUNTIME)
 RUNTIME_GRANTS = f"""
     CREATE ROLE {RUNTIME} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
-    {PROTECTED_GRANTS}
-    GRANT SELECT ON auth_user, identity_accountsecurity, identity_sessiongrant, identity_securityevent,
-        identity_emailcredential, identity_founderbootstrap TO {RUNTIME};
-    GRANT UPDATE (last_login) ON auth_user TO {RUNTIME};
-    GRANT INSERT ON identity_sessiongrant, identity_securityevent TO {RUNTIME};
-    GRANT SELECT, INSERT ON identity_signinfailure TO {RUNTIME};
-    GRANT UPDATE (revoked_at) ON identity_sessiongrant TO {RUNTIME};
-    GRANT UPDATE (organization_id) ON identity_founderbootstrap TO {RUNTIME};
-    GRANT USAGE ON identity_securityevent_id_seq, identity_signinfailure_id_seq, identity_membershipevent_id_seq
-        TO {RUNTIME};
-    GRANT SELECT ON identity_casegrant, identity_documentgrant TO {RUNTIME};
-    GRANT SELECT, INSERT ON identity_tradecase, identity_document, identity_documentversion, identity_uploadintent,
-        identity_committedintent, identity_auditdecisionrecord TO {RUNTIME};
-    GRANT SELECT ON identity_policyversion TO {RUNTIME};
-    GRANT INSERT ON identity_refusalsignal TO {RUNTIME};
+    {runtime_grants.runtime(RUNTIME)}
     CREATE ROLE globiq_case_custodian;
     CREATE ROLE globiq_document_custodian;
     GRANT SELECT ON identity_organization, identity_membership, identity_tradecase
