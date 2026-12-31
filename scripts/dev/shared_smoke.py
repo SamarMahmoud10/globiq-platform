@@ -44,7 +44,10 @@ class Browser:
 
     def api(self, method, path, body=None, headers=()):
         status, content, answer = self.send(method, path, body, headers)
-        check("no-store" in answer.get("Cache-Control", "") and "Cookie" in answer.get("Vary", ""),
+        def tokens(name):
+            return {item.strip().lower() for line in answer.get_all(name, []) for item in line.split(",")}
+
+        check("no-store" in tokens("Cache-Control") and "cookie" in tokens("Vary"),
               f"{path}: no-store or Vary: Cookie did not reach the browser")
         for line in answer.get_all("Set-Cookie") or []:
             name, value = line.split(";")[0].split("=", 1)
@@ -81,7 +84,8 @@ def journey(browser, email, password, expected):
     chain = [browser.api("GET", f"/auth/{route}/") for route in ("session", "context", "session")]
     check([answer[0] for answer in chain] == [200] * 3, f"session, context, session of {email}: {[a[0] for a in chain]}")
     bindings = {tuple(answer[2].get_all("X-Globiq-Session-Binding") or ()) for answer in chain}
-    check(len(bindings) == 1 and len(next(iter(bindings))) == 1 and chain[0][1] == chain[2][1], "one session binding")
+    check(len(bindings) == 1 and len(next(iter(bindings))) == 1 and next(iter(bindings))[0].strip()
+          and chain[0][1] == chain[2][1], "one nonempty session binding")
     context, binding = chain[1][1], next(iter(bindings))[0]
     if expected["organization"] is None:
         check(context == {"status": "NO_ACTIVE_MEMBERSHIP", "organization": None, "membership": None},
@@ -105,11 +109,14 @@ def main():
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", args.origin):
         parser.error("--origin must be https://<host>[:port]")
     accounts = json.loads(args.accounts.read_text(encoding="utf-8"))
+    check(isinstance(accounts.get("contexts"), dict) and len(accounts["contexts"]) == 10,
+          "the shared seed must contain all ten sign-in journeys")
     tls = ssl.create_default_context(cafile=args.ca_file)
     page(Browser(args.origin, tls))
-    for path in ("/health/live", "/health/ready"):
-        answer = Browser(args.origin, tls).send("GET", path)
-        check(answer[2].get_content_type() != "application/json", f"{path} must not be public")
+    for path in ("/health/live", "/health/ready", "/membership/", "/api/v1/trade-cases", "/auth/unknown/"):
+        status, content, headers = Browser(args.origin, tls).send("GET", path)
+        check(status in (403, 404) or (status == 200 and headers.get_content_type() == "text/html"
+                                      and b'id="root"' in content), f"{path} must not reach the API")
     for email, expected in accounts["contexts"].items():
         journey(Browser(args.origin, tls), email, accounts["password"], expected)
     print(json.dumps({"result": "passed", "checks": checks, "people": len(accounts["contexts"])}))
