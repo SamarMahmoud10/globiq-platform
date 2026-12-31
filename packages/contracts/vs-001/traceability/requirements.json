@@ -1,6 +1,6 @@
 {
   "note": "Requirements of the eleven stories, read by script from SynQ. Every text is copied from the source and none is translated here. adopts: the review recommendation that a slice decision adopts, by its ID in the source; only the ID exists here. wording: REVIEWED = wording of the coordinated review; REVIEW_KEPT_EARLIER_WORDING = that review confirmed the earlier wording; STORY_REVIEW = wording of the individual story review; IMPORTED = wording of the imported backlog; SYNQ_WRITTEN = written by SynQ to keep the story consistent, and NOT approved wording. status and provenance are the fields of the source, unchanged.",
-  "commit": "caa286ad9289515ab21c8ce36deac87a56c586c8",
+  "commit": "6e2c073ff24d57ede8c8aa345e40d26eeadd9642",
   "baseline": {
     "version": "3.0.0",
     "design": "product-owner-approved",
@@ -88,6 +88,165 @@
       }
     }
   ],
+  "alignmentDecisions": [
+    {
+      "id": "RD-VS001-04",
+      "givenAs": "D1",
+      "title": "The public read of a link state stays denied",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Public link-state read remains denied with the approved neutral 404; preserve its internal service and existing authentication checks. Any future public route requires an approved action and owner contract.",
+      "until": "An approved action and an owner contract",
+      "stories": {
+        "US-062": [
+          "BR-EP04-US062-01",
+          "AC-EP04-062-07"
+        ],
+        "US-071": [
+          "AC-EP04-071-04"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-05",
+      "givenAs": "D2",
+      "title": "The public read of version metadata stays denied",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Version metadata public read remains denied. EP-09 must establish the exact owner action and storage-path requirements before enabling it. Do not invent a mapping.",
+      "until": "EP-09 names the exact action and the storage-path requirements",
+      "stories": {
+        "US-062": [
+          "EP-09",
+          "BR-EP04-US062-01",
+          "AC-EP04-062-07"
+        ],
+        "US-065": [
+          "EP-09",
+          "BR-EP04-US065-10",
+          "AC-EP04-065-05"
+        ],
+        "US-071": [
+          "EP-09",
+          "AC-EP04-071-04"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-06",
+      "givenAs": "D3",
+      "title": "Administrative lists move to their EP-03 stories",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Move the administrative member/invitation/history list requirement (AC-EP04-063-16) to the appropriate EP-03 owner stories. Preserve its original ID and traceability. Explicitly record the approved scope amendment; never mark it passed or silently delete it.",
+      "until": "The three EP-03 stories meet it with their own contracts",
+      "stories": {
+        "US-063": [
+          "US-049",
+          "US-051",
+          "US-058",
+          "AC-EP04-063-16",
+          "BR-EP04-US063-07"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-07",
+      "givenAs": "D4",
+      "title": "Reactivation of a suspended member stays blocked",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Reactivation of suspended membership remains blocked until an approved US-054 owner contract. Preserve the existing state machine and authority restrictions.",
+      "until": "An approved owner contract of US-054; US-055 must separately resolve suspended-member removal",
+      "stories": {
+        "US-063": [
+          "US-054",
+          "BR-EP04-US063-04"
+        ],
+        "US-072": [
+          "US-054",
+          "AC-EP04-072-15"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-08",
+      "givenAs": "D5",
+      "title": "Django's native psycopg pool, with its operational qualification",
+      "status": "approved",
+      "lane": "final",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Record the approved native Django psycopg pooling approach and its operational qualification requirements, while preserving tenant-proof and RLS guarantees.",
+      "until": "The operational qualification above, which is NOT_RUN",
+      "stories": {
+        "US-065": [
+          "RD-US065-01",
+          "BR-EP04-US065-07",
+          "BR-EP04-US065-08",
+          "AC-EP04-065-18"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-09",
+      "givenAs": "D6",
+      "title": "Ten internal operations, closed and synthetic only",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "Record the exact ten-operation closed synthetic-only inventory from the audited closure. Internal synthetic operations are not public capabilities or granted runtime authority. Preserve US-070 worker boundaries.",
+      "until": "An owner contract for each one before any wider use",
+      "stories": {
+        "US-062": [
+          "BR-EP04-US062-01",
+          "AC-EP04-062-07",
+          "US-070"
+        ],
+        "US-065": [
+          "US-070",
+          "BR-EP04-US065-10"
+        ],
+        "US-072": [
+          "US-070",
+          "AC-EP04-072-17"
+        ]
+      }
+    },
+    {
+      "id": "RD-VS001-10",
+      "givenAs": "D7",
+      "title": "Organization creation and invitation acceptance are trusted entry workflows",
+      "status": "approved",
+      "lane": "scope",
+      "approvedOn": "2026-12-30",
+      "approvedBy": "Product owner",
+      "text": "O01 organization creation and O03 invitation acceptance remain separate trusted-entry workflows, using their own verified identity/enrollment/invitation authority and atomic membership events. Do not fabricate membership-based authorization evidence or preapprove public onboarding.",
+      "until": "A separate approval for any public onboarding",
+      "stories": {
+        "US-063": [
+          "US-005",
+          "US-006",
+          "BR-EP04-US063-06",
+          "AC-EP04-063-14"
+        ],
+        "US-072": [
+          "US-005",
+          "US-006",
+          "AC-EP04-072-15"
+        ]
+      }
+    }
+  ],
   "stories": [
     {
       "id": "US-001",
@@ -133,7 +292,8 @@
           "storyReview": "refined",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-02",
@@ -149,7 +309,8 @@
           "storyReview": "refined",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-03",
@@ -165,7 +326,8 @@
           "storyReview": "refined",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-04",
@@ -184,7 +346,8 @@
           "relatedStories": [
             "US-047",
             "US-065"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-05",
@@ -200,7 +363,8 @@
           "storyReview": "refined",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-06",
@@ -216,7 +380,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-07",
@@ -232,7 +397,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-08",
@@ -250,7 +416,8 @@
           "relatedStories": [
             "US-047",
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-09",
@@ -268,7 +435,8 @@
           "relatedStories": [
             "US-010",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-10",
@@ -283,7 +451,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-11",
@@ -302,7 +471,8 @@
             "US-061",
             "US-071",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-12",
@@ -318,7 +488,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-13",
@@ -337,7 +508,8 @@
           "relatedStories": [
             "US-010",
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-14",
@@ -356,7 +528,8 @@
           "relatedStories": [
             "US-002",
             "US-003"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-15",
@@ -371,7 +544,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-16",
@@ -391,7 +565,8 @@
             "US-003",
             "US-009",
             "US-010"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-17",
@@ -407,7 +582,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-001-18",
@@ -426,7 +602,8 @@
           "relatedStories": [
             "US-010",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -662,6 +839,7 @@
       "sliceDecisions": [
         "RD-VS001-03"
       ],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "OD-EP01-01",
@@ -931,7 +1109,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-02",
@@ -946,7 +1125,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-03",
@@ -961,7 +1141,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-04",
@@ -981,7 +1162,8 @@
           "relatedStories": [
             "US-001",
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-05",
@@ -996,7 +1178,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-06",
@@ -1010,7 +1193,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-07",
@@ -1024,7 +1208,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-08",
@@ -1039,7 +1224,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-09",
@@ -1053,7 +1239,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-10",
@@ -1067,7 +1254,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-11",
@@ -1082,7 +1270,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-12",
@@ -1100,7 +1289,8 @@
             "US-052",
             "US-057",
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-13",
@@ -1117,7 +1307,8 @@
           "relatedStories": [
             "US-010",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-14",
@@ -1132,7 +1323,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-15",
@@ -1148,7 +1340,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-16",
@@ -1164,7 +1357,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP03-047-17",
@@ -1184,7 +1378,8 @@
           "relatedStories": [
             "US-010",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -1424,6 +1619,7 @@
       "sliceDecisions": [
         "RD-VS001-01"
       ],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "OD-EP03-08",
@@ -1669,7 +1865,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-061-02",
@@ -1680,7 +1877,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-061-03",
@@ -1695,7 +1893,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-061-04",
@@ -1713,7 +1912,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-061-05",
@@ -1730,7 +1930,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -1859,6 +2060,7 @@
       "sliceDecisions": [
         "RD-VS001-02"
       ],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "D-EP04-061",
@@ -2034,7 +2236,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-02",
@@ -2049,7 +2252,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-03",
@@ -2064,7 +2268,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-04",
@@ -2081,7 +2286,8 @@
           "shared": false,
           "relatedStories": [
             "US-067"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-05",
@@ -2096,7 +2302,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-06",
@@ -2113,7 +2320,8 @@
           "shared": false,
           "relatedStories": [
             "US-063"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-07",
@@ -2128,7 +2336,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-08",
@@ -2143,7 +2352,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-09",
@@ -2159,7 +2369,8 @@
           "shared": false,
           "relatedStories": [
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-10",
@@ -2177,7 +2388,8 @@
           "relatedStories": [
             "US-052",
             "US-069"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-11",
@@ -2196,7 +2408,8 @@
             "US-064",
             "US-065",
             "US-066"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-12",
@@ -2214,7 +2427,8 @@
           "shared": false,
           "relatedStories": [
             "US-068"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-13",
@@ -2230,7 +2444,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-062-14",
@@ -2247,7 +2462,8 @@
           "shared": false,
           "relatedStories": [
             "US-140"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -2457,6 +2673,11 @@
       "sliceDecisions": [
         "RD-VS001-02"
       ],
+      "alignmentDecisions": [
+        "RD-VS001-04",
+        "RD-VS001-05",
+        "RD-VS001-09"
+      ],
       "openQuestions": [
         {
           "id": "D-EP04-062",
@@ -2559,6 +2780,38 @@
             "RD-VS001-02",
             "BR-EP04-US062-01",
             "BR-EP04-US062-06"
+          ]
+        },
+        {
+          "title": "The public read of a link state stays denied",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-04",
+            "BR-EP04-US062-01",
+            "AC-EP04-062-07"
+          ]
+        },
+        {
+          "title": "The public read of version metadata stays denied",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-05",
+            "EP-09",
+            "BR-EP04-US062-01",
+            "AC-EP04-062-07"
+          ]
+        },
+        {
+          "title": "Ten internal operations, closed and synthetic only",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-09",
+            "BR-EP04-US062-01",
+            "AC-EP04-062-07",
+            "US-070"
           ]
         },
         {
@@ -2669,7 +2922,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-02",
@@ -2684,7 +2938,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-03",
@@ -2701,7 +2956,8 @@
           "shared": false,
           "relatedStories": [
             "US-068"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-04",
@@ -2718,7 +2974,8 @@
           "shared": false,
           "relatedStories": [
             "US-050"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-05",
@@ -2733,7 +2990,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-06",
@@ -2749,7 +3007,8 @@
           "shared": false,
           "relatedStories": [
             "US-057"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-07",
@@ -2765,7 +3024,8 @@
           "shared": false,
           "relatedStories": [
             "US-052"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-08",
@@ -2782,7 +3042,8 @@
           "shared": false,
           "relatedStories": [
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-09",
@@ -2800,7 +3061,8 @@
           "relatedStories": [
             "US-061",
             "US-053"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-10",
@@ -2818,7 +3080,8 @@
           "shared": false,
           "relatedStories": [
             "US-052"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-11",
@@ -2837,7 +3100,8 @@
             "US-052",
             "US-053",
             "US-055"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-12",
@@ -2854,7 +3118,8 @@
           "shared": false,
           "relatedStories": [
             "US-057"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-13",
@@ -2872,7 +3137,8 @@
           "relatedStories": [
             "US-059",
             "US-060"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-14",
@@ -2889,7 +3155,8 @@
           "shared": false,
           "relatedStories": [
             "US-005"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-15",
@@ -2903,7 +3170,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-16",
@@ -2923,7 +3191,14 @@
             "US-049",
             "US-051",
             "US-058"
-          ]
+          ],
+          "acceptanceScope": "TRANSFERRED_UNFULFILLED",
+          "transferredTo": [
+            "US-049",
+            "US-051",
+            "US-058"
+          ],
+          "transferDecision": "RD-VS001-06"
         },
         {
           "id": "AC-EP04-063-17",
@@ -2943,7 +3218,8 @@
           "shared": false,
           "relatedStories": [
             "US-069"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-18",
@@ -2960,7 +3236,8 @@
           "shared": false,
           "relatedStories": [
             "US-069"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-19",
@@ -2976,7 +3253,8 @@
           "shared": false,
           "relatedStories": [
             "US-066"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-063-20",
@@ -2995,7 +3273,8 @@
           "relatedStories": [
             "US-069",
             "US-072"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -3240,6 +3519,11 @@
         "RD-VS001-01",
         "RD-VS001-02"
       ],
+      "alignmentDecisions": [
+        "RD-VS001-06",
+        "RD-VS001-07",
+        "RD-VS001-10"
+      ],
       "openQuestions": [
         {
           "id": "D-EP04-063",
@@ -3248,7 +3532,8 @@
           "result": "resolved",
           "refs": [
             "RD-US063-01",
-            "IC-EP04-063"
+            "IC-EP04-063",
+            "RD-VS001-06"
           ]
         },
         {
@@ -3344,6 +3629,41 @@
             "RD-VS001-02",
             "BR-EP04-US063-01",
             "BR-EP04-US063-09"
+          ]
+        },
+        {
+          "title": "Administrative lists move to their EP-03 stories",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-06",
+            "US-049",
+            "US-051",
+            "US-058",
+            "AC-EP04-063-16",
+            "BR-EP04-US063-07"
+          ]
+        },
+        {
+          "title": "Reactivation of a suspended member stays blocked",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-07",
+            "US-054",
+            "BR-EP04-US063-04"
+          ]
+        },
+        {
+          "title": "Organization creation and invitation acceptance are trusted entry workflows",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-10",
+            "US-005",
+            "US-006",
+            "BR-EP04-US063-06",
+            "AC-EP04-063-14"
           ]
         },
         {
@@ -3471,7 +3791,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-02",
@@ -3486,7 +3807,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-03",
@@ -3501,7 +3823,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-04",
@@ -3516,7 +3839,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-05",
@@ -3531,7 +3855,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-06",
@@ -3547,7 +3872,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-07",
@@ -3563,7 +3889,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-08",
@@ -3581,7 +3908,8 @@
           "relatedStories": [
             "US-064",
             "US-066"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-09",
@@ -3599,7 +3927,8 @@
           "relatedStories": [
             "US-047",
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-10",
@@ -3615,7 +3944,8 @@
           "shared": false,
           "relatedStories": [
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-11",
@@ -3630,7 +3960,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-12",
@@ -3645,7 +3976,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-13",
@@ -3660,7 +3992,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-14",
@@ -3675,7 +4008,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-15",
@@ -3690,7 +4024,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-16",
@@ -3705,7 +4040,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-17",
@@ -3720,7 +4056,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-18",
@@ -3735,7 +4072,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-19",
@@ -3752,7 +4090,8 @@
           "shared": false,
           "relatedStories": [
             "US-069"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-20",
@@ -3771,7 +4110,8 @@
           "shared": false,
           "relatedStories": [
             "US-111"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-21",
@@ -3790,7 +4130,8 @@
           "relatedStories": [
             "US-095",
             "US-115"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-22",
@@ -3810,7 +4151,8 @@
           "shared": false,
           "relatedStories": [
             "US-070"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-23",
@@ -3827,7 +4169,8 @@
           "shared": false,
           "relatedStories": [
             "US-072"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-24",
@@ -3844,7 +4187,8 @@
           "shared": false,
           "relatedStories": [
             "US-023"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-065-25",
@@ -3861,7 +4205,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -4157,6 +4502,11 @@
       "sliceDecisions": [
         "RD-VS001-01"
       ],
+      "alignmentDecisions": [
+        "RD-VS001-05",
+        "RD-VS001-08",
+        "RD-VS001-09"
+      ],
       "openQuestions": [
         {
           "id": "D-EP04-065",
@@ -4226,6 +4576,14 @@
           "refs": []
         },
         {
+          "title": "Operational qualification of the connection pool",
+          "status": "open",
+          "lane": "gate",
+          "refs": [
+            "RD-VS001-08"
+          ]
+        },
+        {
           "title": "Cache, storage, search, AI, jobs and notifications",
           "status": "deferred",
           "refs": [
@@ -4252,6 +4610,39 @@
             "RD-VS001-01",
             "BR-EP04-US065-06",
             "BR-EP04-US065-11"
+          ]
+        },
+        {
+          "title": "The public read of version metadata stays denied",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-05",
+            "EP-09",
+            "BR-EP04-US065-10",
+            "AC-EP04-065-05"
+          ]
+        },
+        {
+          "title": "Django's native psycopg pool, with its operational qualification",
+          "status": "approved",
+          "lane": "final",
+          "refs": [
+            "RD-VS001-08",
+            "RD-US065-01",
+            "BR-EP04-US065-07",
+            "BR-EP04-US065-08",
+            "AC-EP04-065-18"
+          ]
+        },
+        {
+          "title": "Ten internal operations, closed and synthetic only",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-09",
+            "US-070",
+            "BR-EP04-US065-10"
           ]
         },
         {
@@ -4372,7 +4763,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-02",
@@ -4387,7 +4779,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-03",
@@ -4402,7 +4795,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-04",
@@ -4419,7 +4813,8 @@
           "shared": false,
           "relatedStories": [
             "US-065"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-05",
@@ -4436,7 +4831,8 @@
           "shared": false,
           "relatedStories": [
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-06",
@@ -4456,7 +4852,8 @@
           "relatedStories": [
             "US-069",
             "US-010"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-07",
@@ -4473,7 +4870,8 @@
           "shared": false,
           "relatedStories": [
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-08",
@@ -4492,7 +4890,8 @@
           "relatedStories": [
             "US-010",
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-09",
@@ -4509,7 +4908,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-10",
@@ -4526,7 +4926,8 @@
           "shared": false,
           "relatedStories": [
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-11",
@@ -4541,7 +4942,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-071-12",
@@ -4558,7 +4960,8 @@
           "shared": false,
           "relatedStories": [
             "US-001"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -4844,6 +5247,10 @@
       "sliceDecisions": [
         "RD-VS001-02"
       ],
+      "alignmentDecisions": [
+        "RD-VS001-04",
+        "RD-VS001-05"
+      ],
       "openQuestions": [
         {
           "id": "D-EP04-071",
@@ -4934,6 +5341,25 @@
             "RD-VS001-02",
             "BR-EP04-US071-02",
             "BR-EP04-US071-04"
+          ]
+        },
+        {
+          "title": "The public read of a link state stays denied",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-04",
+            "AC-EP04-071-04"
+          ]
+        },
+        {
+          "title": "The public read of version metadata stays denied",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-05",
+            "EP-09",
+            "AC-EP04-071-04"
           ]
         },
         {
@@ -5046,7 +5472,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-02",
@@ -5061,7 +5488,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-03",
@@ -5076,7 +5504,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-04",
@@ -5093,7 +5522,8 @@
           "shared": false,
           "relatedStories": [
             "US-069"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-05",
@@ -5108,7 +5538,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-06",
@@ -5125,7 +5556,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-07",
@@ -5140,7 +5572,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-08",
@@ -5155,7 +5588,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-09",
@@ -5174,7 +5608,8 @@
           "shared": false,
           "relatedStories": [
             "US-065"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-10",
@@ -5189,7 +5624,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-11",
@@ -5204,7 +5640,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-12",
@@ -5221,7 +5658,8 @@
           "shared": false,
           "relatedStories": [
             "US-063"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-13",
@@ -5236,7 +5674,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-14",
@@ -5253,7 +5692,8 @@
           "shared": false,
           "relatedStories": [
             "US-065"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-15",
@@ -5268,7 +5708,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-16",
@@ -5283,7 +5724,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP04-072-17",
@@ -5299,7 +5741,8 @@
           "shared": false,
           "relatedStories": [
             "US-070"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -5644,6 +6087,11 @@
       "sliceDecisions": [
         "RD-VS001-03"
       ],
+      "alignmentDecisions": [
+        "RD-VS001-07",
+        "RD-VS001-09",
+        "RD-VS001-10"
+      ],
       "openQuestions": [
         {
           "id": "D-EP04-072",
@@ -5747,6 +6195,37 @@
             "BR-EP04-US072-11",
             "BR-EP04-US072-03",
             "BR-EP04-US072-12"
+          ]
+        },
+        {
+          "title": "Reactivation of a suspended member stays blocked",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-07",
+            "US-054",
+            "AC-EP04-072-15"
+          ]
+        },
+        {
+          "title": "Ten internal operations, closed and synthetic only",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-09",
+            "US-070",
+            "AC-EP04-072-17"
+          ]
+        },
+        {
+          "title": "Organization creation and invitation acceptance are trusted entry workflows",
+          "status": "approved",
+          "lane": "scope",
+          "refs": [
+            "RD-VS001-10",
+            "US-005",
+            "US-006",
+            "AC-EP04-072-15"
           ]
         },
         {
@@ -5859,7 +6338,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-02",
@@ -5874,7 +6354,8 @@
           "provenance": "proposed",
           "storyReview": "restated",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-03",
@@ -5891,7 +6372,8 @@
           "shared": false,
           "relatedStories": [
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-04",
@@ -5909,7 +6391,8 @@
           "relatedStories": [
             "US-010",
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-05",
@@ -5926,7 +6409,8 @@
           "shared": false,
           "relatedStories": [
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-01",
@@ -5937,7 +6421,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-02",
@@ -5948,7 +6433,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-03",
@@ -5959,7 +6445,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-04",
@@ -5970,7 +6457,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-05",
@@ -5981,7 +6469,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-06",
@@ -5992,7 +6481,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "SAC-EP05-07",
@@ -6003,7 +6493,8 @@
           "wording": "IMPORTED",
           "provenance": "proposed",
           "shared": true,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-06",
@@ -6018,7 +6509,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-07",
@@ -6032,7 +6524,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-08",
@@ -6049,7 +6542,8 @@
           "shared": false,
           "relatedStories": [
             "US-010"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-09",
@@ -6066,7 +6560,8 @@
           "relatedStories": [
             "US-001",
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-10",
@@ -6083,7 +6578,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-11",
@@ -6098,7 +6594,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-12",
@@ -6115,7 +6612,8 @@
           "shared": false,
           "relatedStories": [
             "US-061"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-13",
@@ -6133,7 +6631,8 @@
           "shared": false,
           "relatedStories": [
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-14",
@@ -6152,7 +6651,8 @@
           "relatedStories": [
             "US-001",
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-15",
@@ -6168,7 +6668,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-EP05-073-16",
@@ -6187,7 +6688,8 @@
           "relatedStories": [
             "US-010",
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -6417,6 +6919,7 @@
       "sliceDecisions": [
         "RD-VS001-01"
       ],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "D-EP05-073",
@@ -6635,7 +7138,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-02",
@@ -6651,7 +7155,8 @@
           "storyReview": "refined",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-03",
@@ -6668,7 +7173,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-04",
@@ -6684,7 +7190,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-05",
@@ -6702,7 +7209,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-06",
@@ -6720,7 +7228,8 @@
           "shared": false,
           "relatedStories": [
             "US-010"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-07",
@@ -6737,7 +7246,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-08",
@@ -6753,7 +7263,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-09",
@@ -6770,7 +7281,8 @@
           "shared": false,
           "relatedStories": [
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-10",
@@ -6788,7 +7300,8 @@
           "shared": false,
           "relatedStories": [
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-11",
@@ -6807,7 +7320,8 @@
           "shared": false,
           "relatedStories": [
             "US-072"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-12",
@@ -6825,7 +7339,8 @@
           "relatedStories": [
             "US-047",
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-13",
@@ -6845,7 +7360,8 @@
           "relatedStories": [
             "US-001",
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-14",
@@ -6863,7 +7379,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-15",
@@ -6881,7 +7398,8 @@
           "shared": false,
           "relatedStories": [
             "US-070"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-16",
@@ -6900,7 +7418,8 @@
           "shared": false,
           "relatedStories": [
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-011-17",
@@ -6920,7 +7439,8 @@
           "relatedStories": [
             "US-010",
             "US-001"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -7155,6 +7675,7 @@
         }
       ],
       "sliceDecisions": [],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "OD-EP01-04",
@@ -7346,7 +7867,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-02",
@@ -7366,7 +7888,8 @@
           "shared": false,
           "relatedStories": [
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-03",
@@ -7385,7 +7908,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-04",
@@ -7407,7 +7931,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-05",
@@ -7423,7 +7948,8 @@
           "storyReview": "restated",
           "applicability": "MVP candidate",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-06",
@@ -7442,7 +7968,8 @@
           "shared": false,
           "relatedStories": [
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-07",
@@ -7459,7 +7986,8 @@
           "shared": false,
           "relatedStories": [
             "US-047"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-08",
@@ -7481,7 +8009,8 @@
           "shared": false,
           "relatedStories": [
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-09",
@@ -7501,7 +8030,8 @@
           "shared": false,
           "relatedStories": [
             "US-011"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-10",
@@ -7521,7 +8051,8 @@
           "shared": false,
           "relatedStories": [
             "US-072"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-11",
@@ -7542,7 +8073,8 @@
           "relatedStories": [
             "US-001",
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-12",
@@ -7560,7 +8092,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-13",
@@ -7580,7 +8113,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-14",
@@ -7599,7 +8133,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-15",
@@ -7619,7 +8154,8 @@
           "shared": false,
           "relatedStories": [
             "US-073"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-16",
@@ -7637,7 +8173,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-17",
@@ -7655,7 +8192,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-18",
@@ -7676,7 +8214,8 @@
           "shared": false,
           "relatedStories": [
             "US-071"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-19",
@@ -7696,7 +8235,8 @@
           "shared": false,
           "relatedStories": [
             "US-001"
-          ]
+          ],
+          "acceptanceScope": "VS-001"
         },
         {
           "id": "AC-010-20",
@@ -7716,7 +8256,8 @@
           "provenance": "derived",
           "storyReview": "added",
           "shared": false,
-          "relatedStories": []
+          "relatedStories": [],
+          "acceptanceScope": "VS-001"
         }
       ],
       "rules": [
@@ -7960,6 +8501,7 @@
       "sliceDecisions": [
         "RD-VS001-03"
       ],
+      "alignmentDecisions": [],
       "openQuestions": [
         {
           "id": "OD-EP01-04",
@@ -8230,5 +8772,16 @@
         "A matching binding satisfies only this precondition and does not independently authorize or confirm successful sign-out."
       ]
     }
+  },
+  "scopeOwnerConfirmation": {
+    "decision": "RD-VS001-06",
+    "date": "2026-12-31",
+    "authority": "Product owner",
+    "owners": [
+      "US-049",
+      "US-051",
+      "US-058"
+    ],
+    "status": "TRANSFERRED_UNFULFILLED"
   }
 }

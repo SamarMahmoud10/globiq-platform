@@ -19,7 +19,7 @@ Contract: IC-EP04-065. Results: [closing record](vs-001-backend-closing.md).
 1. Set `GLOBIQ_TENANT_PROOF_KEY` for the application and the worker: a random secret of at least 32 bytes, different from every other key.
 2. Run the migrations.
 3. Run `python manage.py provision_tenant_isolation` as a **database administrator (superuser)**, with the same key. It creates the resolver role and stores the key for the database.
-4. Give the application role the rights it needs. `RUNTIME_GRANTS` in `tests/integration/vs001_session/developer_postgres.py` is the tested list for these routes. The role must not own tables, skip policies or be a member of another role.
+4. Give the application role the rights it needs. `scripts/dev/runtime_grants.py` is the tested list for these routes. The role must not own tables, skip policies or be a member of another role.
 
 Facts for operations:
 

@@ -2,9 +2,9 @@
 openapi: 3.1.0
 info:
   title: "Globiq VS-001: authentication and organization context"
-  version: 1.0.2
+  version: 1.1.2
   description: |-
-    Five HTTP endpoints of the VS-001 slice, derived by script from the canonical contracts IC-EP01-SESSION v3.1.0 and IC-EP03-CONTEXT v1.1.0 in SynQ at commit `caa286ad9289515ab21c8ce36deac87a56c586c8`.
+    Five HTTP endpoints of the VS-001 slice, derived by script from the canonical contracts IC-EP01-SESSION v3.1.0 and IC-EP03-CONTEXT v1.1.0 in SynQ at commit `6e2c073ff24d57ede8c8aa345e40d26eeadd9642`.
 
     This is a target contract. The design is approved by the product owner. The team accepted design approval through the product owner on 2026-12-29, including the final clarifications; no individual independent review is asserted. Product QA has not been performed, and nothing here is evidence that a product implements it.
 

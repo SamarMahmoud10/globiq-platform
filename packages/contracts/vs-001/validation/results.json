@@ -1,136 +1,43 @@
 {
-  "package": "Globiq_VS001_Implementation_Contract_v1.0.2",
-  "commit": "caa286ad9289515ab21c8ce36deac87a56c586c8",
+  "package": "Globiq_VS001_Implementation_Contract_v1.1.2",
+  "commit": "6e2c073ff24d57ede8c8aa345e40d26eeadd9642",
+  "mergedCommit": "fb165ad48b73c05ebe951755f144eeb0708d5b25",
+  "tree": "60bc153e8142b30b977373f8ca5e4e0acd634f34",
+  "priorPackageSHA256": "919ae48b7f61cc60a10b22871efd57a7f8102065456ff2aed225de9367f81dae",
+  "status": "PASS_PACKAGE_ONLY",
+  "productQA": "NOT_RUN",
   "checks": [
     {
-      "check": "Fresh extraction equals archive and CRCs valid",
-      "result": "PASS",
-      "assertions": 81
+      "check": "23 canonical files equal SynQ source blobs and the platform baseline",
+      "result": "PASS"
     },
     {
-      "check": "Manifest covers all other files, hashes exact",
-      "result": "PASS",
-      "assertions": 80
+      "check": "Five OpenAPI operations unchanged including their contract extensions",
+      "result": "PASS"
     },
     {
-      "check": "Every canonical file byte-identical to final commit",
-      "result": "PASS",
-      "assertions": 23
+      "check": "13 Draft 2020-12 schemas and local references",
+      "result": "PASS"
     },
     {
-      "check": "OpenAPI 3.1 and package metadata",
-      "result": "PASS",
-      "assertions": 1
+      "check": "HTTP and internal examples against published schemas",
+      "result": "PASS"
     },
     {
-      "check": "Exactly five expected operations",
-      "result": "PASS",
-      "assertions": 5
+      "check": "929 invalid examples rejected by SynQ runtime schemas",
+      "result": "PASS"
     },
     {
-      "check": "Response statuses equal route table",
-      "result": "PASS",
-      "assertions": 26
+      "check": "11 stories, 188 criteria, 187 in scope, one transferred and unfulfilled",
+      "result": "PASS"
     },
     {
-      "check": "Extracted session routes match final TypeScript route table",
-      "result": "PASS",
-      "assertions": 4
+      "check": "315 scenarios, 211 pending product gates and six historical design gates",
+      "result": "PASS"
     },
     {
-      "check": "OpenAPI security: session and CSRF cookie/header are conjunctive on the required routes",
-      "result": "PASS",
-      "assertions": 5
-    },
-    {
-      "check": "All OpenAPI references resolve internally",
-      "result": "PASS",
-      "assertions": 95
-    },
-    {
-      "check": "All canonical JSON Schemas compile and local references resolve",
-      "result": "PASS",
-      "assertions": 13
-    },
-    {
-      "check": "All internal examples validate",
-      "result": "PASS",
-      "assertions": 27
-    },
-    {
-      "check": "All HTTP response examples validate against OpenAPI and header invariants",
-      "result": "PASS",
-      "assertions": 32
-    },
-    {
-      "check": "All 188 distinct criteria equal final source wording",
-      "result": "PASS",
-      "assertions": 188
-    },
-    {
-      "check": "Owner acceptance and final three rule/criterion references are accurate",
-      "result": "PASS",
-      "assertions": 5
-    },
-    {
-      "check": "All source QA scenarios match source; every product check remains NOT_RUN",
-      "result": "PASS",
-      "assertions": 498
-    },
-    {
-      "check": "210 product gates NOT_RUN; six team-design gates accepted",
-      "result": "PASS",
-      "assertions": 216
-    },
-    {
-      "check": "Complete traceability, no missing criterion or QA link",
-      "result": "PASS",
-      "assertions": 188
-    },
-    {
-      "check": "Scenario CSV agrees with JSON and acceptance checks covered",
-      "result": "PASS",
-      "assertions": 498
-    },
-    {
-      "check": "Every acceptance check is present in its story Markdown",
-      "result": "PASS",
-      "assertions": 188
-    },
-    {
-      "check": "Counter policy and limits match source",
-      "result": "PASS",
-      "assertions": 1
-    },
-    {
-      "check": "128 combined sign-in fault examples follow approved precedence",
-      "result": "PASS",
-      "assertions": 128
-    },
-    {
-      "check": "Nine Retry-After examples equal independent rolling-window calculation",
-      "result": "PASS",
-      "assertions": 9
-    },
-    {
-      "check": "All packaged invalid context envelopes refused by final runtime schema",
-      "result": "PASS",
-      "assertions": 81
-    },
-    {
-      "check": "Mapped invalid fixtures rejected by published JSON Schemas",
-      "result": "PASS",
-      "assertions": 896
-    },
-    {
-      "check": "Package privacy scan: known credential and private path patterns absent",
-      "result": "PASS",
-      "assertions": 81
+      "check": "Repository secret scan and private path indicators",
+      "result": "PASS"
     }
-  ],
-  "priorPackageSHA256": "f6791ad35b3e23d15c97a9fb52a2eefa6eeba4beb25245b73c8f7f302f787d53",
-  "productQA": "NOT_RUN",
-  "synqTests": 889,
-  "browserChecks": 12954,
-  "browserSeconds": 640
+  ]
 }

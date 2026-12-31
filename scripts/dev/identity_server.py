@@ -100,8 +100,10 @@ def provision(stored):
 
 def memberships(generated, ids):
     """The two companies and their members, through the real HTTP commands of the product."""
+    from django.db import transaction
     from django.db.models import F
     from django.test import Client
+    from globiq.platform.identity import tenancy
     from globiq.platform.identity.membership.models import AdminGrant, FounderBootstrap, Membership
 
     def signed_in(name):
@@ -129,40 +131,72 @@ def memberships(generated, ids):
             member = signed_in(name)("/membership/invitations/accept/",
                                      {"invitation_token": ticket["invitationToken"]}, 201)["membershipId"]
             return lambda kind, **change: admin(f"{base}/members/{member}/{kind}/", {"revision": 1, **change}, 200)
-        return join
+        return join, created["organizationId"]
 
-    nile = company("huda", "Nile Trade", "nile-trade")
+    nile, nile_id = company("huda", "Nile Trade", "nile-trade")
     nile("sara", "VIEWER")("role", role="REVIEWER")
     nile("laila", "VIEWER")
     nile("dina", "VIEWER")
     nile("samir", "CONTRIBUTOR")("status", status="SUSPENDED")
     nile("rami", "CONTRIBUTOR")("status", status="REMOVED")
     nile("ahmed", "VIEWER")
-    # No product command issues a second Admin Grant or removes a role. This one row is a fixture.
-    ahmed = Membership.objects.filter(user_id=ids["ahmed"])
-    ahmed.update(role=None, revision=F("revision") + 1)
-    AdminGrant.objects.create(membership=ahmed.get())
-    company("karim", "Delta Foods", "delta-foods")("omar", "CONTRIBUTOR")
+    # No product command issues a second Admin Grant or removes a role. This one row is a fixture. The owner of the
+    # tables is bound by the tenant policies, so it proves the company like everybody else.
+    with transaction.atomic():
+        tenancy.enter(nile_id, tenancy.Basis.CUSTODIAN)
+        ahmed = Membership.objects.filter(user_id=ids["ahmed"])
+        ahmed.update(role=None, revision=F("revision") + 1)
+        AdminGrant.objects.create(membership=ahmed.get())
+    company("karim", "Delta Foods", "delta-foods")[0]("omar", "CONTRIBUTOR")
 
 
-def seed():
-    """Accounts, companies and memberships. A second start changes nothing."""
+def seed(restricted=True):
+    """Accounts, companies and memberships. A second start changes nothing.
+
+    `restricted` adds the rule of this local server that gives dina a 403. A shared environment has no such rule, so
+    there she is an ordinary member.
+    """
     from django.conf import settings
-    from globiq.platform.identity.membership.models import Organization
+    from globiq.platform.identity.membership.models import FounderBootstrap
     from globiq.platform.identity.models import EmailCredential
 
     path = STATE / "accounts.json"
+    if not restricted and path.is_symlink():
+        sys.exit("Use a private accounts.json file, not a symbolic link.")
     stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not restricted:
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.hashers import check_password
+
+        if path.exists():
+            # Every database gets a fresh random password. Verify it without a login, hash upgrade or event.
+            if not isinstance(stored, dict) or "contexts" not in stored:
+                sys.exit("An earlier seed did not finish. Check the database and private folder.")
+            expected = {f"{name}@example.test" for name in ACCOUNTS}
+            credentials = dict(EmailCredential.objects.values_list("email_key", "user__password"))
+            if (credentials.keys() != expected or not isinstance(stored["contexts"], dict)
+                    or stored["contexts"].keys() != {f"{name}@example.test" for name in CONTEXTS}
+                    or not isinstance(stored.get("password"), str)
+                    or not check_password(stored["password"], credentials["huda@example.test"])):
+                sys.exit("This accounts.json belongs to another or an earlier database, or the seed changed.")
+        elif get_user_model().objects.exists():
+            sys.exit("The database is not empty and accounts.json is missing. Check the environment.")
     if (stored is None and EmailCredential.objects.exists()) or (
-        "contexts" not in (stored or {}) and Organization.objects.exists()
+        "contexts" not in (stored or {}) and FounderBootstrap.objects.exists()
     ):
-        sys.exit("An earlier seed did not finish. Run again with --reset.")
-    generated = secrets.token_urlsafe(18)
-    stored = stored or {"password": generated}
-    path.write_text(json.dumps(stored), encoding="utf-8")
+        sys.exit("An earlier seed did not finish, or its accounts.json is missing. Start again with an empty "
+                 "database (identity_server.py: --reset).")
+    if "contexts" in (stored or {}) and not FounderBootstrap.objects.exists():
+        sys.exit("This accounts.json belongs to another or an earlier database. Move it away first.")
+    if stored is None:
+        generated = secrets.token_urlsafe(18)
+        stored = {"password": generated}
+        with path.open("x", encoding="utf-8") as output:
+            json.dump(stored, output)
     provision(stored)
     ids = {key.split("@")[0]: user_id for key, user_id in
            EmailCredential.objects.values_list("email_key", "user_id")}
+    contexts = CONTEXTS if restricted else {**CONTEXTS, "dina": member("Nile Trade", "VIEWER", False, 1)}
     if "contexts" not in stored:
         memberships(stored["password"], ids)
         path.write_text(json.dumps({
@@ -170,10 +204,11 @@ def seed():
                     "contexts can sign in, and each shows what GET /auth/context/ answers after the seed. "
                     "locked, inactive and pending are refused at sign-in.",
             "password": stored["password"], "emails": [f"{name}@example.test" for name in ACCOUNTS],
-            "contexts": {f"{name}@example.test": expected for name, expected in CONTEXTS.items()},
+            "contexts": {f"{name}@example.test": expected for name, expected in contexts.items()},
         }, indent=2), encoding="utf-8")
     # The product has no rule that restricts a member. This one exists only here, to show the 403.
-    settings.ORGANIZATION_CONTEXT_POLICY = lambda user_id: user_id != ids["dina"]
+    if restricted:
+        settings.ORGANIZATION_CONTEXT_POLICY = lambda user_id: user_id != ids["dina"]
 
 
 def private_state():

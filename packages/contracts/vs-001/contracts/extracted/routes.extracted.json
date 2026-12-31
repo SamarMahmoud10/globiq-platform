@@ -274,7 +274,7 @@
     "Session binding, since 2.1.0": "X-Globiq-Session-Binding on the 200 of GET /auth/session/ only: one random value of the verified grant. It authorizes nothing, and this header is never accepted from a request",
     "Sign-out, new in 3.0.0": "X-Globiq-Expected-Session-Binding is required exactly once on POST /auth/logout/. Missing, malformed or repeated is 400. Another binding is 412 SESSION_BINDING_MISMATCH. No sign-out answer carries Set-Cookie",
     "Lifetime": "3600 seconds, absolute. No sliding, refresh or longer persistence in this version",
-    "Limits": "10 failures per canonical email or 50 per source in a rolling 15 minutes, then 429 with Retry-After",
+    "Limits": "10 actual 401 AUTHENTICATION_FAILED evaluations per canonical email or 50 per source in a rolling 15 minutes, then 429 with Retry-After. A 429 adds none; success clears neither; failures age out naturally.",
     "Before release": "Load and abuse tests, real PostgreSQL races, a migration rehearsal and end-to-end tests",
     "Attempt counting, owner closure": {
       "failure": "401 AUTHENTICATION_FAILED",
