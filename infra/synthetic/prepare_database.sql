@@ -13,6 +13,18 @@ SELECT 1 / (current_setting('server_version_num')::int / 10000 = 17)::int AS pos
 \set owner :database _owner
 \set app :database _app
 
+-- Refuse an unrelated database or a privileged pre-existing role before changing any ACL or password.
+SELECT 1 / (NOT EXISTS (
+    SELECT 1 FROM pg_database
+    WHERE datname = :'database' AND pg_get_userbyid(datdba) <> :'owner'
+))::int AS database_has_expected_owner;
+SELECT 1 / (NOT EXISTS (
+    SELECT 1 FROM pg_roles r WHERE rolname IN (:'owner', :'app') AND (
+        NOT rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
+        OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid)
+    )
+))::int AS existing_roles_are_restricted;
+
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT', name)
 FROM (VALUES (:'owner'), (:'app')) AS wanted (name)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec

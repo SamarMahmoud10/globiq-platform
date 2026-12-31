@@ -311,6 +311,13 @@ def rehearse(folder, site, db_port, admin_password):
         refused = development.psql(*(("-v", f"environment={bad}") if bad != "missing" else ()),
                                    "-f", "infra/synthetic/prepare_database.sql")
         check(refused.returncode != 0, f"the preparation refuses the environment name {bad}")
+    # Exercise the guard on an unrelated database inside this disposable cluster only.
+    development.psql("-c", "CREATE DATABASE globiq_development").check_returncode()
+    refused = development.psql("-v", "environment=development", "-f", "infra/synthetic/prepare_database.sql")
+    check(refused.returncode != 0 and development.psql(
+        "-Atc", "SELECT count(*) FROM pg_roles WHERE rolname = 'globiq_development_app'"
+    ).stdout.strip() == "0", "preparation refuses an unrelated database before creating roles")
+    development.psql("-c", "ALTER DATABASE globiq_development RENAME TO untouched_fixture").check_returncode()
     development.create()
     with development.application() as port:
         status, body, _ = probe(port, "/health/ready")
@@ -354,6 +361,12 @@ def rehearse(folder, site, db_port, admin_password):
         check(probe(port, "/health/ready", host="elsewhere.example")[0] == 400, "a probe needs an allowed Host")
         check(probe(port, "/health/ready", method="POST")[0] == 403, "a probe is a read: CSRF refuses a POST")
         check(probe(port, "/auth/session/")[0] == 301, "plain HTTP is only for the probes")
+        development.psql("-c", "REVOKE SELECT ON identity_emailcredential FROM globiq_development_app",
+                         database=development.database).check_returncode()
+        check(probe(port, "/health/ready")[0] == 503 and probe(port, "/health/live")[0] == 200,
+              "missing email lookup grant stops readiness only")
+        development.must("owner", "scripts/dev/shared_environment.py", "grant")
+        check(probe(port, "/health/ready")[0] == 200, "restored grants restore readiness")
     for run in (1, 2):
         done = smoke(development, site, folder)
         check(done.returncode == 0, f"smoke through HTTPS, run {run}: {done.stdout.strip()} {done.stderr.strip()}")
@@ -364,7 +377,9 @@ def rehearse(folder, site, db_port, admin_password):
     for login in ("admin", "owner"):
         with development.application(login) as port:
             check(port is None, f"the application does not start as {login}")
-    development.psql("-c", f"ALTER ROLE {development.database}_app BYPASSRLS")
+    development.psql("-c", f"ALTER ROLE {development.database}_app BYPASSRLS").check_returncode()
+    refused = development.psql("-v", "environment=development", "-f", "infra/synthetic/prepare_database.sql")
+    check(refused.returncode != 0, "preparation refuses a pre-existing privileged role")
     with development.application() as port:
         check(port is None, "the application does not start when its role can skip the policies")
     development.psql("-c", f"ALTER ROLE {development.database}_app NOBYPASSRLS")
@@ -373,6 +388,13 @@ def rehearse(folder, site, db_port, admin_password):
     with development.application(GLOBIQ_DB_PASSWORD="wrong") as port:
         check(port is None, "the application does not start without a database login")
 
+    # An accidental credential write grant is unsafe even for a non-owner with no role memberships.
+    development.psql("-c", "GRANT UPDATE (password) ON auth_user TO globiq_development_app",
+                     database=development.database).check_returncode()
+    with development.application() as port:
+        check(port is None, "a login allowed to change passwords cannot start")
+    development.psql("-c", "REVOKE UPDATE (password) ON auth_user FROM globiq_development_app",
+                     database=development.database).check_returncode()
     staging.create()
     crossed = development.psql("-Atc", "SELECT has_database_privilege('globiq_staging_app', 'globiq_development', 'CONNECT'), "
                                        "has_database_privilege('globiq_development_app', 'globiq_staging', 'CONNECT')")
