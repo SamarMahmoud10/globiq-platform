@@ -124,6 +124,18 @@ class Probes(SimpleTestCase):
             self.assertEqual(self.client.get(path).status_code, 301, path)
 
 
+class SeedDirectory(unittest.TestCase):
+    def test_an_unrelated_directory_is_refused_before_permissions_or_data_change(self):
+        import shared_environment
+
+        with mock.patch.object(shared_environment.local, "private_state") as permissions, \
+                mock.patch.object(shared_environment.local, "seed") as seed:
+            with self.assertRaisesRegex(SystemExit, "dedicated private directory"):
+                shared_environment.seed(REPO.parent)
+            permissions.assert_not_called()
+            seed.assert_not_called()
+
+
 class RuntimeGrants(unittest.TestCase):
     def test_the_application_role_can_never_delete_or_grant(self):
         text = runtime_grants.runtime("role_name").upper()

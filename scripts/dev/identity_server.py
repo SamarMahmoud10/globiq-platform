@@ -161,7 +161,26 @@ def seed(restricted=True):
     from globiq.platform.identity.models import EmailCredential
 
     path = STATE / "accounts.json"
+    if not restricted and path.is_symlink():
+        sys.exit("Use a private accounts.json file, not a symbolic link.")
     stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not restricted:
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.hashers import check_password
+
+        if path.exists():
+            # Every database gets a fresh random password. Verify it without a login, hash upgrade or event.
+            if not isinstance(stored, dict) or "contexts" not in stored:
+                sys.exit("An earlier seed did not finish. Check the database and private folder.")
+            expected = {f"{name}@example.test" for name in ACCOUNTS}
+            credentials = dict(EmailCredential.objects.values_list("email_key", "user__password"))
+            if (credentials.keys() != expected or not isinstance(stored["contexts"], dict)
+                    or stored["contexts"].keys() != {f"{name}@example.test" for name in CONTEXTS}
+                    or not isinstance(stored.get("password"), str)
+                    or not check_password(stored["password"], credentials["huda@example.test"])):
+                sys.exit("This accounts.json belongs to another or an earlier database, or the seed changed.")
+        elif get_user_model().objects.exists():
+            sys.exit("The database is not empty and accounts.json is missing. Check the environment.")
     if (stored is None and EmailCredential.objects.exists()) or (
         "contexts" not in (stored or {}) and FounderBootstrap.objects.exists()
     ):
@@ -172,7 +191,8 @@ def seed(restricted=True):
     if stored is None:
         generated = secrets.token_urlsafe(18)
         stored = {"password": generated}
-        path.write_text(json.dumps(stored), encoding="utf-8")
+        with path.open("x", encoding="utf-8") as output:
+            json.dump(stored, output)
     provision(stored)
     ids = {key.split("@")[0]: user_id for key, user_id in
            EmailCredential.objects.values_list("email_key", "user_id")}

@@ -31,7 +31,12 @@ def grant():
 def seed(state):
     from django.conf import settings
 
+    if state.is_symlink():
+        sys.exit("Use a dedicated private directory for the seed.")
     state = state.resolve()
+    # private_state changes directory permissions. Never apply it to a shared parent or an unrelated folder.
+    if state == state.parent or (state.exists() and any(item.name != "accounts.json" for item in state.iterdir())):
+        sys.exit("Use a dedicated private directory for the seed.")
     if state.is_relative_to(local.ROOT) and not state.is_relative_to(local.ROOT / ".devenv"):
         sys.exit("The private folder must be outside the repository, or in .devenv")
     local.STATE = state

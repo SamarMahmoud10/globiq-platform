@@ -402,6 +402,8 @@ def rehearse(folder, site, db_port, admin_password):
     staging.prepare()
     check(staging.refused_seed(development.state, "belongs to another"), "a seed with the file of the other environment stops")
     staging.seed()
+    check(staging.refused_seed(development.state, "belongs to another"),
+          "a populated staging database refuses the development accounts file")
     done = smoke(staging, site, folder)
     check(done.returncode == 0, f"smoke of the second environment: {done.stdout.strip()} {done.stderr.strip()}")
 
