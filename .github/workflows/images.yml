@@ -32,6 +32,7 @@ jobs:
           sh gen-env.sh
           sed -i '/^IMAGE_TAG=/d' .env
           echo "IMAGE_TAG=${GITHUB_SHA}" >> .env
+          printf 'HTTP_PORT=8080\nHTTPS_PORT=8443\n' >> .env
           echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> .env
 
       - name: Build
@@ -42,15 +43,19 @@ jobs:
 
       - name: Smoke test through Caddy
         run: |
-          for i in $(seq 30); do curl -skf https://localhost/auth/csrf/ -o /dev/null && break; sleep 2; done
+          for i in $(seq 30); do curl -skf https://localhost:8443/auth/csrf/ -o /dev/null && break; sleep 2; done
           docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
           docker compose run --rm --no-deps -T setup cat /seed/accounts.json > "$RUNNER_TEMP/accounts.json"
-          python3 ../../scripts/dev/shared_smoke.py --origin https://localhost \
+          python3 ../../scripts/dev/shared_smoke.py --origin https://localhost:8443 \
             --accounts "$RUNNER_TEMP/accounts.json" --ca-file "$RUNNER_TEMP/root.crt"
 
       - name: Logs on failure
         if: failure()
-        run: docker compose logs --tail=80
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=80
+          docker ps -a --format '{{.Names}} {{.Ports}}'
+          sudo ss -ltnp | grep -E ':(80|443|8080|8443)[[:space:]]' || echo "no listener on these ports"
 
       # Never from a pull request. In the organization, only the shared branch and version tags.
       - name: Publish
